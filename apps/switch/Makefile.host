@@ -1,0 +1,28 @@
+CXX ?= clang++
+CXXFLAGS := -std=c++17 -Wall -Wextra -Werror -O2 -Isrc
+
+BUILD_DIR := build-host
+CORE_SRCS := \
+	src/core/sha256.cpp \
+	src/core/json_codec.cpp \
+	src/core/name_rules.cpp \
+	src/core/sync_planner.cpp \
+	src/core/cloud_client.cpp
+
+TEST_BIN := $(BUILD_DIR)/core_tests
+
+.PHONY: all test clean
+
+all: $(TEST_BIN)
+
+$(BUILD_DIR):
+	mkdir -p $(BUILD_DIR)
+
+$(TEST_BIN): $(CORE_SRCS) test/core_tests.cpp | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(CORE_SRCS) test/core_tests.cpp -o $(TEST_BIN)
+
+test: $(TEST_BIN)
+	./$(TEST_BIN)
+
+clean:
+	rm -rf $(BUILD_DIR)

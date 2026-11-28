@@ -17,7 +17,7 @@ tags: [索引]
 
 | 工作 | 状态 | 相关记忆文档 | 相关代码或配置 | 已完成 | 下一步 |
 | --- | --- | --- | --- | --- | --- |
-| Switch 大气层原生云同步客户端（`apps/switch/`） | active | `decisions/ADR-0009-switch-atmosphere-client.md`、`architecture/switch.md`、`development/work-packages.md` | `apps/switch/`、`.github/workflows/switch-build.yml` | 架构决策与接口规划 | 实现纯 C++ 核心引擎与宿主机单测 |
+| Switch 大气层原生云同步客户端（`apps/switch/`） | active | `decisions/ADR-0009-switch-atmosphere-client.md`、`architecture/switch.md`、`development/work-packages.md` | `apps/switch/`、`.github/workflows/switch-build.yml` | 架构决策与工作包基线；纯 C++17 核心引擎（SHA-256、JSON、名称与别名校验、差异规划与 REST 客户端）及宿主机单测 | 实现 `libnx` 平台适配层（账号/游戏枚举、`save:/` 安全读写备份、`libcurl` HTTPS） |
 
 ## 按任务查找
 

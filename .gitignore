@@ -49,3 +49,11 @@ Desktop.ini
 .cursor/
 .codex/
 .gemini/
+
+# Switch 原生工程构建产物
+apps/switch/build/
+apps/switch/build-host/
+apps/switch/*.nro
+apps/switch/*.elf
+apps/switch/*.nacp
+apps/switch/*.pfs0

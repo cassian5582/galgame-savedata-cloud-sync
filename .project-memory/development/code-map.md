@@ -15,6 +15,7 @@ tags: [代码地图]
 - [4. 移动端网页层](#4-移动端网页层)
 - [5. Android 原生](#5-android-原生)
 - [6. 云同步服务端](#6-云同步服务端)
+- [7. Switch 大气层客户端](#7-switch-大气层客户端)
 
 “重要约定”只写改这个路径时不能破坏的边界。测试和检查的运行范围见[测试规范](../standards/testing.md)。
 
@@ -124,3 +125,10 @@ Java 源码都在 `apps/mobile/android/app/src/main/java/io/github/galgame/saved
 | `apps/cloud-server/src/storage.ts`、`http.ts`、`index.ts` | 存档快照扫描、事务式单文件上传与提交、乐观锁 `revision` 校验、云端备份轮换与回滚、REST HTTP 服务与启动入口 | 拒绝符号链接、路径穿越与 `.nomedia`；保留文件原始 `modifiedAt` |
 | `apps/cloud-server/Dockerfile`、`docker-compose.yml`、`.env.example`、`deploy.sh`；根目录 `.dockerignore` | 容器构建、挂载 `/data` 持久化卷、环境变量示例、一键部署脚本与构建上下文忽略清单 | 公网部署需前置反向代理提供 HTTPS |
 | `apps/cloud-server/test/cloud-server.test.mjs` | 鉴权、游戏与封面管理、事务增量上传、乐观锁冲突、云端备份轮换与回滚集成测试 | 只用系统临时目录和合成数据 |
+
+## 7. Switch 大气层客户端
+
+| 路径 | 作用 | 重要约定 |
+| --- | --- | --- |
+| `apps/switch/Makefile.host`、`test/core_tests.cpp` | 宿主机 C++17 核心层编译与单元测试入口 | `-std=c++17 -Wall -Wextra -Werror`，不依赖 `libnx` 或真机硬件 |
+| `apps/switch/src/core/` | 云同步协议常量、SHA-256、JSON 编解码、名称判重与别名解析、安全路径校验、SHA-256 差异规划与 REST 客户端 | 不包含任何 Switch 平台头文件；写前备份与 `fsdevCommitDevice` 由平台层调用核心层计划完成 |
