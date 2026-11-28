@@ -121,10 +121,10 @@ Java 源码都在 `apps/mobile/android/app/src/main/java/io/github/galgame/saved
 | 路径 | 作用 | 重要约定 |
 | --- | --- | --- |
 | `apps/cloud-server/package.json`、`tsconfig.json`、`vite.config.ts` | 自托管云同步服务端工程入口与单文件 ESM 打包配置 | 只依赖 `@savedata-sync/shared` 与 Node 内置模块 |
-| `apps/cloud-server/src/config.ts`、`auth.ts`、`locks.ts`、`errors.ts` | 环境变量配置、Bearer Token 常量时间校验与 IP 限流、按游戏串行互斥锁、脱敏错误映射 | 日志与错误不输出 Token 或宿主机路径；内部路径按 `users/<userId>/games/<gameId>/` 预留多用户隔离 |
-| `apps/cloud-server/src/storage.ts`、`http.ts`、`index.ts` | 存档快照扫描、事务式单文件上传与提交、乐观锁 `revision` 校验、云端备份轮换与回滚、REST HTTP 服务与启动入口 | 拒绝符号链接、路径穿越与 `.nomedia`；保留文件原始 `modifiedAt` |
-| `apps/cloud-server/Dockerfile`、`docker-compose.yml`、`.env.example`、`deploy.sh`；根目录 `.dockerignore` | 容器构建、挂载 `/data` 持久化卷、环境变量示例、一键部署脚本与构建上下文忽略清单 | 公网部署需前置反向代理提供 HTTPS |
-| `apps/cloud-server/test/cloud-server.test.mjs` | 鉴权、游戏与封面管理、事务增量上传、乐观锁冲突、云端备份轮换与回滚集成测试 | 只用系统临时目录和合成数据 |
+| `apps/cloud-server/src/config.ts`、`auth.ts`、`accounts.ts`、`mailer.ts`、`locks.ts`、`errors.ts` | 环境变量配置、静态 Bearer Token 与 `account` 模式会话认证、`scrypt` 账号隔离、SMTPS 465 发信、按月下载流量账本、互斥锁与脱敏错误映射 | 日志与错误不输出 Token、密码或验证码；内部路径按 `users/<userId>/games/<gameId>/` 物理隔离 |
+| `apps/cloud-server/src/storage.ts`、`http.ts`、`index.ts` | 存档快照扫描、事务式单文件上传与提交、乐观锁 `revision` 校验、云端备份轮换与回滚、REST HTTP 服务与启动入口 | 拒绝符号链接、路径穿越与 `.nomedia`；保留文件原始 `modifiedAt`，下载前检查并累加账号出网字节 |
+| `apps/cloud-server/Dockerfile`、`docker-compose.yml`、`.env.example`、`deploy.sh`、`scripts/generate-official-cert.sh`；根目录 `.dockerignore` | 容器构建、挂载 `/data` 持久化卷、环境变量示例、一键部署与官方自签 IP 证书生成脚本 | 公网部署需前置反向代理提供 HTTPS；生成的私钥不进仓库 |
+| `apps/cloud-server/test/cloud-server.test.mjs`、`test/cloud-accounts.test.mjs` | 鉴权、账号注册/登录/隔离、出网流量配额、游戏与封面管理、事务增量上传、乐观锁冲突、云端备份轮换与回滚集成测试 | 只用系统临时目录和合成数据 |
 
 ## 7. Switch 大气层客户端
 

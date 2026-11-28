@@ -1,17 +1,22 @@
 import { fileURLToPath } from 'node:url'
+import { AccountStore } from './accounts.ts'
 import { loadCloudServerConfig } from './config.ts'
 import { createCloudHttpServer } from './http.ts'
+import { SmtpsMailer } from './mailer.ts'
 import { CloudStorage } from './storage.ts'
 
 const SWEEP_INTERVAL_MS = 5 * 60 * 1000
 
-/** 启动自托管云同步服务端并监听退出信号。 */
+/** 启动云同步服务端并监听退出信号。 */
 export async function runCloudServer(): Promise<void> {
   const config = loadCloudServerConfig(process.env)
   const storage = new CloudStorage(config)
   await storage.initialize()
+  const emailSender = config.smtp ? new SmtpsMailer(config.smtp) : null
+  const accountStore = new AccountStore(config, emailSender)
+  await accountStore.initialize()
   const health = storage.health()
-  const httpServer = createCloudHttpServer(config, storage)
+  const httpServer = createCloudHttpServer(config, storage, { accountStore })
   const bound = await httpServer.start()
 
   const sweepTimer = setInterval(() => {
