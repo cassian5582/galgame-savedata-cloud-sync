@@ -95,7 +95,6 @@ Switch 支持自托管 Token 配置；真实大气层设备验收仍待完成。
 - Android Java 云客户端、Token 云同步页面和真实设备验收。
 - Windows/Linux 图形界面实际启动验收。
 - Switch 大气层真机读取存档和 HTTPS 连接验收。
-- 正式服务器部署后的公网健康检查和 Token 云同步复验。
 
 ## 8. 自托管服务器状态
 
