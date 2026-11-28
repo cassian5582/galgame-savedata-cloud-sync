@@ -1,11 +1,4 @@
-import {
-  isCloudBackupRestoreRequest,
-  isCloudLoginRequest,
-  isCloudRegisterRequest,
-  isCloudResetPasswordRequest,
-  isCloudSendCodeRequest,
-  isOpaqueId,
-} from '@savedata-sync/shared'
+import { isCloudBackupRestoreRequest, isOpaqueId } from '@savedata-sync/shared'
 import type { CloudSyncDirection } from '@savedata-sync/shared'
 import { CLOUD_CHANNELS } from '../bridge/cloud-bridge.ts'
 import type { ChannelRegistry } from './channel-registry.ts'
@@ -381,56 +374,6 @@ export function registerCloudIpc(
       )
     }
     return engine.executeRestoreBackup(body.previewId)
-  })
-
-  handle(CLOUD_CHANNELS.authSendCode, async (args) => {
-    const body = args[0]
-    if (args.length !== 1 || !isCloudSendCodeRequest(body)) {
-      throw new HttpOperationError('invalid-request', 'Invalid verification code request.')
-    }
-    await engine.sendOfficialAuthCode(body)
-    return null
-  })
-
-  handle(CLOUD_CHANNELS.authRegister, (args) => {
-    const body = args[0]
-    if (args.length !== 1 || !isCloudRegisterRequest(body)) {
-      throw new HttpOperationError('invalid-request', 'Invalid registration parameters.')
-    }
-    return engine.registerOfficialAccount(body)
-  })
-
-  handle(CLOUD_CHANNELS.authLogin, (args) => {
-    const body = args[0]
-    if (args.length !== 1 || !isCloudLoginRequest(body)) {
-      throw new HttpOperationError('invalid-request', 'Invalid login parameters.')
-    }
-    return engine.loginOfficialAccount(body)
-  })
-
-  handle(CLOUD_CHANNELS.authResetPassword, async (args) => {
-    const body = args[0]
-    if (args.length !== 1 || !isCloudResetPasswordRequest(body)) {
-      throw new HttpOperationError('invalid-request', 'Invalid password reset parameters.')
-    }
-    await engine.resetOfficialPassword(body)
-    return null
-  })
-
-  handle(CLOUD_CHANNELS.authLogout, (args) => {
-    const body = requireObject(args, ['serverConfigId'])
-    if (!isOpaqueId(body.serverConfigId)) {
-      throw new HttpOperationError('invalid-request', 'The cloud server reference is invalid.')
-    }
-    return engine.logoutServerAccount(body.serverConfigId)
-  })
-
-  handle(CLOUD_CHANNELS.accountProfile, (args) => {
-    const body = requireObject(args, ['serverConfigId'])
-    if (!isOpaqueId(body.serverConfigId)) {
-      throw new HttpOperationError('invalid-request', 'The cloud server reference is invalid.')
-    }
-    return engine.getAccountProfile(body.serverConfigId)
   })
 
   return () => {

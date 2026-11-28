@@ -2,8 +2,8 @@
 doc_type: work-packages
 status: active
 id_prefix: WP
-id_high_water: 98
-updated: 2026-11-28
+id_high_water: 99
+updated: 2026-11-29
 tags: [工作包]
 ---
 
@@ -20,8 +20,8 @@ tags: [工作包]
 
 | ID | 工作包 | 内容与完成标准 | 依赖 | 状态 |
 | --- | --- | --- | --- | --- |
-| WP-097 | Android 端云同步与游戏库更新 | 补齐 Android 端游戏名称唯一性校验与排序、Java 原生云同步与官方自签证书信任插件、移动端云同步/官方登录/流量展示界面及双端规则对齐测试 | `ADR-0010` | planned |
-| WP-098 | Switch 端官方服务器与流量支持 | 更新 Switch C++ 核心与 `libcurl` 平台层、手柄界面，支持官方服务器内置入口、账号邮箱登录、下载流量展示及跨端联调测试 | `ADR-0010` | planned |
+| WP-097 | Android 端云同步与游戏库更新 | 游戏名称判重与目录修改时间排序已实现；Java 云客户端、Token 云同步页面和真机验证仍待完成 | `ADR-0008` | active |
+| WP-099 | 移除邮箱账号功能 | 删除邮箱注册、登录、验证码、密码重置、SMTP、账号流量配额和官方服务器入口；保留自托管 Token 云同步及现有云端存档；类型检查、ESLint、构建、Node 测试和平台版本同步检查已通过，完整 Android Checkstyle 受 JDK 缺失影响 | `ADR-0008` | in-review |
 
 ## 2. 项目补充规则
 

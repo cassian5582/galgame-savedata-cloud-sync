@@ -1,7 +1,7 @@
 ---
 doc_type: architecture
 status: active
-updated: 2026-11-28
+updated: 2026-11-29
 tags: [云同步, 服务端, REST, 备份]
 ---
 
@@ -37,12 +37,12 @@ tags: [云同步, 服务端, REST, 备份]
 - 服务端使用 `crypto.timingSafeEqual` 对 Token 做常量时间比对；缺失或无效时统一返回 HTTP `401`（错误码 `unauthorized`），且不回显提交的 Token。
 - 认证失败与高风险写接口需记录基础限流保护（按来源 IP 对连续鉴权失败限流，触发时返回 `429` / `busy`）。
 - 请求日志与错误响应自动脱敏，不输出 `Authorization` 请求头、Token 原文或服务端宿主机绝对路径。
-- 服务端内部请求上下文携带 `userId`；一期单用户模式固定映射为 `default`，为后续多用户隔离预留边界。
+- 服务端内部请求上下文携带 `userId`，自托管服务固定映射为 `default`，为数据目录隔离保留稳定边界。
 
 ### 传输安全
 
 - 公网部署要求通过反向代理（如 Nginx、Caddy、Traefik）提供 HTTPS。
-- 客户端允许 `https://` 地址、本机回环（`localhost`、`127.0.0.1`、`[::1]`）的 `http://` 地址与私有局域网网段（RFC 1918 等）的 `http://` 地址；用户填写非本机与非内网的 `http://` 地址时，界面明确警示明文传输风险。
+- 客户端允许 `https://` 地址、本机回环（`localhost`、`127.0.0.1`、`[::1]`)的 `http://` 地址与私有局域网网段（RFC 1918 等）的 `http://` 地址；用户填写非本机与非内网的 `http://` 地址时，界面明确警示明文传输风险。
 - 客户端不使用局域网地址规范化函数 `normalizeHttpAddress` 处理云地址，而是单独校验 URL：仅允许 `http:` 或 `https:`、不允许内嵌用户名/密码、不允许查询参数与哈希片段、规范化末尾斜杠。
 
 ### 资源上限与路径安全
@@ -69,7 +69,7 @@ tags: [云同步, 服务端, REST, 备份]
 <CLOUD_DATA_DIR>/
 ├── server.json                                  # 服务端标识与格式版本（schemaVersion: 1）
 └── users/
-    └── <userId>/                                # 一期固定为 default
+    └── default/
         └── games/
             └── <cloudGameId>/
                 ├── meta.json                    # 云端游戏元数据（schemaVersion: 1）
@@ -93,7 +93,7 @@ tags: [云同步, 服务端, REST, 备份]
 | 方法与路径 | 是否鉴权 | 职责与核心输入输出 |
 | --- | --- | --- |
 | `GET /api/v1/health` | 否 | 返回服务端状态：`{ cloudProtocolVersion, serverId, serverName, limits, backupKeepCount }` |
-| `GET /api/v1/games` | 是 | 列出当前用户云端全部游戏摘要（`gameId`、`name`、`revision`、`updatedAt`、`fileCount`、`totalBytes`、`posterHash`） |
+| `GET /api/v1/games` | 是 | 列出云端全部游戏摘要（`gameId`、`name`、`revision`、`updatedAt`、`fileCount`、`totalBytes`、`posterHash`） |
 | `POST /api/v1/games` | 是 | 创建云端游戏，请求 `{ name }`，返回新游戏元数据（`revision: 0`） |
 | `PATCH /api/v1/games/{gameId}` | 是 | 重命名云端游戏，请求 `{ name }` |
 | `DELETE /api/v1/games/{gameId}` | 是 | 删除云端游戏（含当前存档、备份、暂存和封面） |
@@ -102,14 +102,14 @@ tags: [云同步, 服务端, REST, 备份]
 | `DELETE /api/v1/games/{gameId}/poster` | 是 | 移除游戏封面 |
 | `GET /api/v1/games/{gameId}/snapshot` | 是 | 扫描 `current/` 返回 `{ gameId, revision, observedAt, snapshot }`（`snapshot` 为标准 `SyncSnapshot`，已跳过 `.nomedia`） |
 | `POST /api/v1/games/{gameId}/transactions` | 是 | 发起上传事务，提交 `{ expectedRevision, shouldBackup, createDirectories, uploadFiles, deleteFiles, deleteDirectories }`；`revision` 不一致返回 `409`（`revision-conflict`）；返回 `{ transactionId, expectedRevision, expiresAt, requiredFileIndexes }` |
-| `PUT /api/v1/games/{gameId}/transactions/{txId}/files/{fileIndex}` | 是 | 以 `application/octet-stream` 流式上传第 `fileIndex` 个差异文件；服务端校验实际字节数与 SHA-256，不匹配返回 `422`（`checksum-mismatch`）；同序号支持重复覆盖重试 |
-| `POST /api/v1/games/{gameId}/transactions/{txId}/commit` | 是 | 取得游戏写锁后复核 `expectedRevision` 与全部待传文件是否已就绪；开启 `shouldBackup` 且 `current/` 非空时先创建并轮换云端备份；写入文件并还原 `modifiedAt`、创建空目录、删除指定条目；递增 `revision` 并清理暂存；返回 `{ revision, backupId, backupFileCount, updatedAt }` |
+| `PUT /api/v1/games/{gameId}/transactions/{txId}/files/{fileIndex}` | 是 | 以 `application/octet-stream` 流式上传差异文件；服务端校验实际字节数与 SHA-256，不匹配返回 `422`（`checksum-mismatch`） |
+| `POST /api/v1/games/{gameId}/transactions/{txId}/commit` | 是 | 取得游戏写锁后复核 `expectedRevision` 与待传文件；开启 `shouldBackup` 且 `current/` 非空时先创建并轮换云端备份；写入文件并还原 `modifiedAt`、创建空目录、删除指定条目；递增 `revision` 并清理暂存 |
 | `DELETE /api/v1/games/{gameId}/transactions/{txId}` | 是 | 取消并清理上传暂存事务 |
-| `GET /api/v1/games/{gameId}/files` | 是 | 按查询参数 `path`（相对路径）与可选 `revision` 流式下载单个当前存档文件；若 `revision` 与云端当前版本不一致返回 `409`（`revision-conflict`）；响应头携带 `content-length`、`x-cloud-sha256`、`x-cloud-modified-at` 与 `x-cloud-revision` |
-| `GET /api/v1/games/{gameId}/backups` | 是 | 列出该游戏云端可用备份轮次与不完整轮次摘要 |
-| `GET /api/v1/games/{gameId}/backups/{backupId}` | 是 | 读取单轮云端备份清单（文件列表、大小与原修改时间） |
-| `GET /api/v1/games/{gameId}/backups/{backupId}/files` | 是 | 按查询参数 `path` 流式下载某轮备份中的单个文件（用于客户端本地恢复或预览） |
-| `POST /api/v1/games/{gameId}/backups/{backupId}/restore` | 是 | 在云端将 `current/` 回滚到指定备份轮次，请求体携带 `{ expectedRevision }`；回滚前强制先为当前 `current/` 创建一份保护备份，完成后递增 `revision` |
+| `GET /api/v1/games/{gameId}/files` | 是 | 按查询参数 `path` 与可选 `revision` 流式下载单个当前存档文件；响应头携带 `content-length`、`x-cloud-sha256`、`x-cloud-modified-at` 与 `x-cloud-revision` |
+| `GET /api/v1/games/{gameId}/backups` | 是 | 列出云端可用备份轮次与不完整轮次摘要 |
+| `GET /api/v1/games/{gameId}/backups/{backupId}` | 是 | 读取单轮云端备份清单 |
+| `GET /api/v1/games/{gameId}/backups/{backupId}/files` | 是 | 按查询参数 `path` 流式下载某轮备份中的单个文件 |
+| `POST /api/v1/games/{gameId}/backups/{backupId}/restore` | 是 | 在云端将 `current/` 回滚到指定备份轮次；回滚前创建保护备份 |
 | `DELETE /api/v1/games/{gameId}/backups/{backupId}` | 是 | 删除指定云端备份轮次 |
 
 新增错误码（仅用于云同步接口，不改变现有局域网接口枚举语义）：
@@ -119,11 +119,6 @@ tags: [云同步, 服务端, REST, 备份]
 
 ## 5. 桌面端配置、凭据与并发边界
 
-- **独立数据文件**：桌面端在数据目录（便携模式为 `portable_data/data/`）下新增 `cloud-servers.json`（`schemaVersion: 1`）与 `cloud-secrets.json`（`schemaVersion: 1`，文件权限 `0600`），并接入 `data-recovery.ts` 的启动迁移与损坏隔离检查。
-  - `cloud-servers.json`：保存云服务器记录（`id`、`name`、`baseUrl`、`serverId`、`createdAt`）以及本地游戏到云端游戏的关联（`localGameId`、`serverId`、`cloudGameId`、`lastSyncedRevision`、`lastSyncedAt`）。
-  - `cloud-secrets.json`：按 `serverId` 保存 Bearer Token；不与 `cloud-servers.json` 混存，也不向渲染进程返回明文 Token。
-- **与现有写入与备份管线集成**：
-  - 本地扫描：复用 `DesktopSyncScanner` 扫描本机游戏目录。
-  - 本机 → 云端上传：基于 `createSyncPlan` 生成计划，由桌面端后端计算差异文件的 SHA-256 并逐文件流式上传，不经渲染进程中转文件字节。
-  - 云端 → 本机下载：在占用 `TargetOperation` 名额前先将差异文件流式下载至私有缓存并校验 `x-cloud-sha256`，下载完成后经 `DesktopSyncWriter` 与 `DesktopBackupStore` 执行写入前本机备份、目标复核、候选替换与清理，并将文件修改时间还原为云端记录的 `modifiedAt`。
-  - 互斥关系：云下载写入本机阶段与局域网同步、本机恢复、手动备份共用 `TargetOperation` 进程级写入互斥名额；同时同一游戏同一时刻仅允许执行一个云同步任务。
+- 桌面端在数据目录（便携模式为 `portable_data/data/`）下保存 `cloud-servers.json` 与 `cloud-secrets.json`；前者保存服务器和游戏关联，后者按服务器保存 Bearer Token，不向渲染进程返回令牌原文。
+- 本机扫描、云端上传、云端下载和备份恢复复用现有扫描、计划、写入和备份管线；下载文件先进入私有缓存并校验 `x-cloud-sha256`，再写入目标目录。
+- 云下载写入本机阶段与局域网同步、本机恢复、手动备份共用 `TargetOperation` 进程级写入互斥名额；同一游戏同一时刻仅允许执行一个云同步任务。

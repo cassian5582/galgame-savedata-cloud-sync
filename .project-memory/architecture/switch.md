@@ -1,7 +1,7 @@
 ---
 doc_type: architecture
 status: active
-updated: 2026-11-28
+updated: 2026-11-29
 tags: [Switch, 大气层, libnx, 云同步]
 ---
 
@@ -107,4 +107,6 @@ sdmc:/
 - **自动化验证**：
   - 宿主机 C++17 测试（`apps/switch/test/`）：验证配置/别名解析、名称规范化判重、SHA-256 一致性、差异规划、REST JSON 解析与事务状态机，不依赖真机硬件。
   - GitHub Actions（`.github/workflows/switch-build.yml`）：使用官方 `devkitpro/devkita64` 容器编译生成 `galgame-cloud-sync.nro` 并上传 Artifact，验证 `libnx` 链接与构建无误。
+  - 本地交叉编译已通过：使用 devkitA64 GCC 16.1.0、libnx 4.12.0 与对应 portlibs，在 Windows 上生成 AArch64 ELF，并封装包含 NACP 应用信息和默认图标的 `galgame-cloud-sync.nro`；NRO 文件头与资源边界校验通过。独立 SDK 和本地构建脚本位于被 Git 忽略的 `.reports/`。
+  - Windows 宿主机核心、平台、界面控制器与跨语言互通测试均通过；MinGW 编译时需设置 `-D_POSIX_THREAD_SAFE_FUNCTIONS=200809L`，启用 `gmtime_r` 声明。
 - **真机未测缺口**：当前开发环境无已破解 Switch 真机与 Horizon OS 运行环境，涉及 `account` / `ns` 游戏列表读取、`fsdevMountSaveData` / `fsdevCommitDevice`、真实 `libcurl` HTTPS 连接与手柄界面实操的验收待维护者在大气层真机补充。

@@ -6,10 +6,12 @@ import {
   OperationFailure,
   createConnectionCandidates,
   emptyLibrary,
+  findGameByName,
   formatConnectionAddress,
   gameTransferBlocker,
   observeRestoreTask,
   observeSyncJob,
+  sortGamesForLibrary,
   toShownError,
   withGameLink,
   withoutGameLink,
@@ -126,6 +128,9 @@ export function MobileApp({
   const { page } = navigation
   const syncTasks = useSyncTasks(sync, page === 'task' ? taskProjectId : null)
   const [snapshot, setSnapshot] = useState<MobileSnapshot | null>(null)
+  const [rootLatestModified, setRootLatestModified] = useState<
+    Readonly<Record<string, number | null>>
+  >({})
   // 失败用 Message 提示一次，不在页面里放横幅。
   const [showError, failureHolder] = useFailureMessage()
   const [isBusy, setIsBusy] = useState(false)
@@ -405,6 +410,24 @@ export function MobileApp({
   const localRoot = snapshot?.roots.find((item) => item.rootId === game?.rootId) ?? null
   const isActive = syncTasks.isActive
   const isDisabled = isBusy || !snapshot
+  const rootIdsKey = JSON.stringify(config.games.map((item) => item.rootId))
+  useEffect(() => {
+    if (!hasLoaded || page !== 'games' || isActive) {
+      return
+    }
+    const controller = new AbortController()
+    adapter
+      .latestModified(controller.signal)
+      .then((times) => {
+        if (!controller.signal.aborted) {
+          setRootLatestModified(times)
+        }
+      })
+      .catch(() => {
+        /* 页面离开或目录读取失败时保留游戏列表，不中断其他操作。 */
+      })
+    return () => controller.abort()
+  }, [adapter, hasLoaded, page, rootIdsKey, isActive])
   const copyProjectId = syncTasks.copy?.preview.binding.projectId ?? null
   // 游戏移除后，它已结束的传输和恢复不再放进任务条，否则任务条留着一条名为“未知”的记录。
   const isStripShown = (projectId: string | null, phase: TaskStripInfo['phase']): boolean =>
@@ -556,6 +579,10 @@ export function MobileApp({
       showError({ code: null, message: t('game.nameRequired') })
       return
     }
+    if (findGameByName(config.games, name, game.id)) {
+      showError({ code: null, message: t('game.duplicateName') })
+      return
+    }
     if (name !== game.name) {
       run(() => saveGame({ ...game, name }))
     }
@@ -677,6 +704,10 @@ export function MobileApp({
     }
     const directory = newDirectory
     const name = newGameName.trim()
+    if (findGameByName(config.games, name)) {
+      showError({ code: null, message: t('game.duplicateName') })
+      return
+    }
     const imported = importedGame
     run(async () => {
       const id = crypto.randomUUID()
@@ -701,6 +732,9 @@ export function MobileApp({
       const current = snapshotRef.current?.config
       if (!current) {
         throw new Error(t('app.notLoaded'))
+      }
+      if (findGameByName(current.games, name)) {
+        throw new OperationFailure('name-conflict', t('game.duplicateName'))
       }
       const item: LibraryGame = imported
         ? {
@@ -1091,7 +1125,7 @@ export function MobileApp({
   } else if (page === 'games') {
     body = (
       <GamesPage
-        games={config.games}
+        games={sortGamesForLibrary(config.games, rootLatestModified)}
         posterUrls={posterUrls}
         online={online}
         isConnectionKnown={snapshot !== null}

@@ -32,9 +32,11 @@ export interface MobileLibraryAdapter {
   read(): Promise<MobileSnapshot>
   /** 同步读出本机保存的游戏和设备配置，不查目录和连接；配置损坏时抛错。 */
   savedConfig(): LibraryConfig
+  /** 读取已绑定目录的最新文件修改时间；不可访问或没有文件时为 null，取消后停止后续查询。 */
+  latestModified(signal?: AbortSignal): Promise<Readonly<Record<string, number | null>>>
   /** 订阅本机服务的状态变化和它对配置的改写，两者发生时调用 listener；返回的函数撤销订阅。 */
   subscribe(listener: () => void): () => void
-  /** 用 games 替换全部本机游戏。 */
+  /** 用 games 替换全部本机游戏；忽略首尾空白与大小写后重名时拒绝保存，code 为 name-conflict。 */
   saveGames(games: readonly LibraryGame[]): Promise<void>
   /** 启动或停止本机服务，或在服务停止时换一个随机端口；启动前申请通知权限，没有授权时 reject permission-denied。 */
   service(action: 'start' | 'stop' | 'randomize-port'): Promise<void>

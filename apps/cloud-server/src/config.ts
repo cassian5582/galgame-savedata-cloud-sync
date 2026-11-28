@@ -1,10 +1,6 @@
 import { resolve } from 'node:path'
 import { CLOUD_LIMITS, isBackupKeepCount } from '@savedata-sync/shared'
-import type { CloudAuthMode, CloudServerLimits } from '@savedata-sync/shared'
-import type { CloudSmtpConfig } from './mailer.ts'
-
-const DEFAULT_SMTP_PORT = 465
-const DEFAULT_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000
+import type { CloudServerLimits } from '@savedata-sync/shared'
 
 /** 云服务端运行时配置。 */
 export interface CloudServerConfig {
@@ -16,10 +12,6 @@ export interface CloudServerConfig {
   readonly backupKeepCount: number
   readonly isTrustProxy: boolean
   readonly limits: CloudServerLimits
-  readonly authMode?: CloudAuthMode
-  readonly smtp?: CloudSmtpConfig | null
-  readonly monthlyDownloadQuotaBytes?: number | null
-  readonly sessionTtlMs?: number
 }
 
 function parsePositiveInt(
@@ -42,52 +34,17 @@ function parsePositiveInt(
   return parsed
 }
 
-function parseAuthMode(rawValue: string | undefined): CloudAuthMode {
-  const trimmed = rawValue?.trim().toLowerCase()
-  if (!trimmed || trimmed === 'token') {
-    return 'token'
-  }
-  if (trimmed === 'account') {
-    return 'account'
-  }
-  throw new Error('CLOUD_AUTH_MODE must be "token" or "account".')
-}
-
-function loadSmtpConfig(env: NodeJS.ProcessEnv): CloudSmtpConfig | null {
-  const host = env.CLOUD_SMTP_HOST?.trim() ?? ''
-  if (!host) {
-    return null
-  }
-  const port = parsePositiveInt(env.CLOUD_SMTP_PORT, DEFAULT_SMTP_PORT, 'CLOUD_SMTP_PORT', 65535)
-  const user = env.CLOUD_SMTP_USER?.trim() ?? ''
-  const pass = env.CLOUD_SMTP_PASS?.trim() ?? ''
-  const from = env.CLOUD_SMTP_FROM?.trim() ?? ''
-  if (!user || !pass || !from) {
-    throw new Error(
-      'CLOUD_SMTP_USER, CLOUD_SMTP_PASS, and CLOUD_SMTP_FROM are required when CLOUD_SMTP_HOST is set.',
-    )
-  }
-  return { host, port, user, pass, from }
-}
-
 /**
  * 从环境变量加载并校验云服务端配置。
  *
- * @throws Error 认证模式为 `token` 时缺少 `CLOUD_API_TOKEN`，或配置值超出允许范围时抛出。
+ * @throws Error 缺少 CLOUD_API_TOKEN 或配置值超出允许范围时抛出。
  */
 export function loadCloudServerConfig(env: NodeJS.ProcessEnv): CloudServerConfig {
-  const authMode = parseAuthMode(env.CLOUD_AUTH_MODE)
   const apiToken = env.CLOUD_API_TOKEN?.trim() ?? ''
-  if (
-    authMode === 'token' &&
-    (apiToken.length === 0 || apiToken.length > CLOUD_LIMITS.maxTokenLength)
-  ) {
+  if (apiToken.length === 0 || apiToken.length > CLOUD_LIMITS.maxTokenLength) {
     throw new Error(
       `CLOUD_API_TOKEN is required and must be 1–${CLOUD_LIMITS.maxTokenLength} characters.`,
     )
-  }
-  if (apiToken.length > CLOUD_LIMITS.maxTokenLength) {
-    throw new Error(`CLOUD_API_TOKEN must be at most ${CLOUD_LIMITS.maxTokenLength} characters.`)
   }
   const host = env.CLOUD_HOST?.trim() || '0.0.0.0'
   const port = parsePositiveInt(env.CLOUD_PORT, 8787, 'CLOUD_PORT', 65535)
@@ -106,16 +63,6 @@ export function loadCloudServerConfig(env: NodeJS.ProcessEnv): CloudServerConfig
   }
   const trustProxyRaw = env.CLOUD_TRUST_PROXY?.trim().toLowerCase()
   const isTrustProxy = trustProxyRaw === '1' || trustProxyRaw === 'true'
-  const smtp = loadSmtpConfig(env)
-  const monthlyDownloadQuotaBytes =
-    env.CLOUD_MONTHLY_DOWNLOAD_QUOTA_BYTES?.trim() !== undefined &&
-    env.CLOUD_MONTHLY_DOWNLOAD_QUOTA_BYTES.trim() !== ''
-      ? parsePositiveInt(
-          env.CLOUD_MONTHLY_DOWNLOAD_QUOTA_BYTES,
-          0,
-          'CLOUD_MONTHLY_DOWNLOAD_QUOTA_BYTES',
-        )
-      : null
 
   const limits: CloudServerLimits = {
     maxFiles: parsePositiveInt(env.CLOUD_MAX_FILES, CLOUD_LIMITS.maxFiles, 'CLOUD_MAX_FILES'),
@@ -156,9 +103,5 @@ export function loadCloudServerConfig(env: NodeJS.ProcessEnv): CloudServerConfig
     backupKeepCount,
     isTrustProxy,
     limits,
-    authMode,
-    smtp,
-    monthlyDownloadQuotaBytes,
-    sessionTtlMs: DEFAULT_SESSION_TTL_MS,
   }
 }

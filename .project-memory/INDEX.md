@@ -1,7 +1,7 @@
 ---
 doc_type: index
 status: active
-updated: 2026-11-28
+updated: 2026-11-29
 tags: [索引]
 ---
 
@@ -17,7 +17,8 @@ tags: [索引]
 
 | 工作 | 状态 | 相关记忆文档 | 相关代码或配置 | 已完成 | 下一步 |
 | --- | --- | --- | --- | --- | --- |
-| 官方服务器账号体系、流量统计与多端同步更新 | active | `decisions/ADR-0010-official-server-accounts-and-usage.md`、`development/work-packages.md` | `apps/shared/`、`apps/cloud-server/`、`apps/desktop/`、`apps/mobile/`、`apps/switch/` | 官方服务器共享契约与校验；云服务端双认证模式、邮箱账号与下载流量账本；桌面端（Windows / Linux）官方服务器入口、固定 CA 信任与账号/流量界面 | 补齐 Android 端云同步、官方服务器、游戏名称唯一性校验与排序 |
+| Switch `.nro` 本地构建与完整配置示例 | in-review | `architecture/switch.md` | `apps/switch/Makefile`、`apps/switch/src/` | 已重新交叉编译并封装 NRO；文件头、图标、NACP 资源边界与示例 JSON 校验通过；核心配置测试通过；完整五字段示例位于 `.reports/switch-config.example.json` | 维护者验收构建产物与配置示例；大气层真机验证见架构文档 |
+| 移除邮箱账号功能 | in-review | `architecture/cloud-sync.md`、`development/work-packages.md`、`development/implemented-features.md` | `apps/shared/`、`apps/cloud-server/`、`apps/desktop/`、`apps/cloud-server/.env.example` | 已恢复 token-only 代码基线并删除邮箱账号相关源码、配置和测试；现有云端存档保留 | 类型检查、ESLint、构建、Node 测试和平台版本同步检查已通过；完整 Android Checkstyle 受 JDK 缺失影响 | 部署 token-only 服务端并复验健康检查、游戏列表和现有存档 |
 
 ## 按任务查找
 
@@ -58,9 +59,9 @@ tags: [索引]
 | `decisions/ADR-0007-linux-desktop.md` | ADR-0007 桌面端支持 Linux：分发形式、平台标识、迁移链和符号链接 | accepted | 决策, Linux, 桌面端, 分发, 平台标识, 迁移, 符号链接 |
 | `decisions/ADR-0008-cloud-sync-server.md` | ADR-0008 自托管云服务器存档同步架构与分阶段交付 | accepted | 决策, 云同步, 服务端, 协议, 安全 |
 | `decisions/ADR-0009-switch-atmosphere-client.md` | ADR-0009 Switch 大气层原生云同步客户端架构与构建方式 | accepted | 决策, Switch, 大气层, 云同步, C++ |
-| `decisions/ADR-0010-official-server-accounts-and-usage.md` | ADR-0010 官方服务器账号体系、自签公钥固定与下载流量统计 | accepted | 决策, 云同步, 官方服务器, 账号, 流量, TLS |
 | `development/code-map.md` | 代码地图 | active | 代码地图 |
 | `development/implementation-notes.md` | 实现细节 | active | 实现细节 |
+| `development/implemented-features.md` | 已实现功能 | active | 功能清单, 开发进度, 云同步 |
 | `development/known-issues.md` | 已知问题 | active | 已知问题 |
 | `development/module-status.md` | 模块状态 | active | 模块状态, 开发进度 |
 | `development/risks.md` | 风险登记表 | active | 风险 |

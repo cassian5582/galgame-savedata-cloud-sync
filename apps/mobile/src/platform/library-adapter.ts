@@ -2,6 +2,7 @@ import {
   changedGameRootIds,
   CONTROL_CLOSE_CODES,
   emptyLibrary,
+  hasDuplicateGameNames,
   isLibraryConfig,
   libraryCatalog,
   libraryLinks,
@@ -31,6 +32,7 @@ import type { AndroidTransferApi } from './http-transfer-bridge'
 import { appStorage, flushAppStorage, loadAppStorage } from './app-storage'
 import { localService as defaultService } from './local-service'
 import { androidPosters } from './posters'
+import { readRootLatestModifiedAt } from './directory-modified'
 import type { ListenerPeer, LocalServiceApi, LocalServiceStatus } from './local-service-bridge'
 
 /** 游戏库适配器的依赖。 */
@@ -383,6 +385,10 @@ export function createMobileLibraryAdapter(
     savedConfig() {
       return load()
     },
+    latestModified(signal) {
+      const rootIds = load().games.flatMap((game) => (game.rootId === null ? [] : [game.rootId]))
+      return readRootLatestModifiedAt(rootIds, androidDirectories, signal)
+    },
     subscribe(listener) {
       changeListeners.add(listener)
       return () => changeListeners.delete(listener)
@@ -394,6 +400,9 @@ export function createMobileLibraryAdapter(
           'invalid-request',
           'The game or device configuration is invalid.',
         )
+      }
+      if (hasDuplicateGameNames(games)) {
+        throw new OperationFailure('name-conflict', 'A game with the same name already exists.')
       }
       const roots = unwrap(await androidDirectories.listRoots())
       // 只查新设或换了的根目录：目录登记重置后，其他游戏还引用着已不存在的目录，它们不能挡住这次保存。

@@ -512,23 +512,6 @@ export const jaJP: Messages = {
   'cloud.serverUrl': 'サーバー URL',
   'cloud.serverToken': 'アクセストークン',
   'cloud.serverTokenKeepHint': '空欄のままにすると保存済みのトークンを維持します',
-  'cloud.officialServer': '公式サーバー',
-  'cloud.selfHostedServer': 'セルフホストサーバー',
-  'cloud.authLogin': 'ログイン',
-  'cloud.authRegister': '新規登録',
-  'cloud.authResetPassword': 'パスワード再設定',
-  'cloud.authLogout': 'ログアウト',
-  'cloud.email': 'メールアドレス',
-  'cloud.password': 'パスワード',
-  'cloud.newPassword': '新しいパスワード',
-  'cloud.verificationCode': '認証コード',
-  'cloud.sendCode': 'コードを送信',
-  'cloud.codeSent': '認証コードを送信しました',
-  'cloud.passwordResetDone': 'パスワードを再設定しました。新しいパスワードでログインしてください',
-  'cloud.downloadTraffic': ({ monthly, total }) =>
-    `ダウンロード使用量：今月 ${monthly} / 累計 ${total}`,
-  'cloud.downloadTrafficWithQuota': ({ monthly, quota, total }) =>
-    `ダウンロード使用量：今月 ${monthly} / ${quota}（累計 ${total}）`,
   'cloud.testConnection': '接続テスト',
   'cloud.testSuccess': ({ name, count }) => `${name} に接続しました（クラウドゲーム ${count} 件）`,
   'cloud.insecureHttpWarning':

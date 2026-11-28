@@ -49,7 +49,7 @@ tags: [代码地图]
 | `apps/shared/src/poster/poster-adapter.ts`、`apps/shared/src/ui/poster/`；电脑 `renderer/src/features/games/PosterSearchModal.tsx`、`platform/poster-adapter.ts`；移动 `features/games/PosterSearchSheet.tsx`、`platform/poster-bridge.ts`、`posters.ts` | 封面界面：`PosterApi` 到 `PosterAdapter` 的适配、卡片和缩略图共用的 `PosterCover`、设置页封面一行、候选网格、搜索状态、canvas 缩放编码、`usePosterSearch` 和 `usePosterUrls`；各端的搜索弹层和适配器入口 | 每个应用只建一个 `PosterAdapter`，搜索限流在适配器内排队；`blob:` URL 由创建它的 Hook 在不再需要和卸载时释放；WebView 不直接请求外网，预览也经执行器下载；设计见[游戏封面](../architecture/poster.md#8-界面) |
 | `apps/shared/src/connection` | DNS-SD 服务类型、实例名和 TXT，连接二维码文本，候选连接地址 | 监听方生成、拨号方解析，不按平台区分；解析结果分 valid、unsupported-version、invalid，版本先于其他字段检查；地址只用于连接，身份以 `/v1/device` 为准 |
 | `apps/shared/src/ui/navigation/page-navigation.ts`、`use-page-navigation.ts` | 两端共用的页面导航：前者是来源记录、返回目标和切页方向的纯函数，后者把它接到 React 状态 | 页面名称和上下文由各端定义；跳转关系写在 DesktopApp、MobileApp |
-| `apps/shared/src/cloud/` | 自托管与官方云同步 REST 协议常量、官方服务器入口、账号/下载流量 DTO、URL 校验、配置迁移链与运行时守卫 | 纯 TypeScript；与局域网直连配置及版本隔离，守卫不修改输入 |
+| `apps/shared/src/cloud/` | 自托管云同步 REST 协议常量、DTO、URL 校验、配置迁移链与运行时守卫 | 纯 TypeScript；与局域网直连配置及版本隔离，守卫不修改输入 |
 | `apps/shared/test/` | 运行时数据关系回归；字段和线格式见[共享包](../architecture/shared-package.md) | — |
 
 ## 3. 桌面端
@@ -121,10 +121,10 @@ Java 源码都在 `apps/mobile/android/app/src/main/java/io/github/galgame/saved
 | 路径 | 作用 | 重要约定 |
 | --- | --- | --- |
 | `apps/cloud-server/package.json`、`tsconfig.json`、`vite.config.ts` | 自托管云同步服务端工程入口与单文件 ESM 打包配置 | 只依赖 `@savedata-sync/shared` 与 Node 内置模块 |
-| `apps/cloud-server/src/config.ts`、`auth.ts`、`accounts.ts`、`mailer.ts`、`locks.ts`、`errors.ts` | 环境变量配置、静态 Bearer Token 与 `account` 模式会话认证、`scrypt` 账号隔离、SMTPS 465 发信、按月下载流量账本、互斥锁与脱敏错误映射 | 日志与错误不输出 Token、密码或验证码；内部路径按 `users/<userId>/games/<gameId>/` 物理隔离 |
-| `apps/cloud-server/src/storage.ts`、`http.ts`、`index.ts` | 存档快照扫描、事务式单文件上传与提交、乐观锁 `revision` 校验、云端备份轮换与回滚、REST HTTP 服务与启动入口 | 拒绝符号链接、路径穿越与 `.nomedia`；保留文件原始 `modifiedAt`，下载前检查并累加账号出网字节 |
-| `apps/cloud-server/Dockerfile`、`docker-compose.yml`、`.env.example`、`deploy.sh`、`scripts/generate-official-cert.sh`；根目录 `.dockerignore` | 容器构建、挂载 `/data` 持久化卷、环境变量示例、一键部署与官方自签 IP 证书生成脚本 | 公网部署需前置反向代理提供 HTTPS；生成的私钥不进仓库 |
-| `apps/cloud-server/test/cloud-server.test.mjs`、`test/cloud-accounts.test.mjs` | 鉴权、账号注册/登录/隔离、出网流量配额、游戏与封面管理、事务增量上传、乐观锁冲突、云端备份轮换与回滚集成测试 | 只用系统临时目录和合成数据 |
+| `apps/cloud-server/src/config.ts`、`auth.ts`、`locks.ts`、`errors.ts` | 环境变量配置、Bearer Token 常量时间校验与 IP 限流、按游戏串行互斥锁、脱敏错误映射 | 日志与错误不输出 Token 或宿主机路径；内部路径按 `users/<userId>/games/<gameId>/` 预留多用户隔离 |
+| `apps/cloud-server/src/storage.ts`、`http.ts`、`index.ts` | 存档快照扫描、事务式单文件上传与提交、乐观锁 `revision` 校验、云端备份轮换与回滚、REST HTTP 服务与启动入口 | 拒绝符号链接、路径穿越与 `.nomedia`；保留文件原始 `modifiedAt` |
+| `apps/cloud-server/Dockerfile`、`docker-compose.yml`、`.env.example`、`deploy.sh`；根目录 `.dockerignore` | 容器构建、挂载 `/data` 持久化卷、环境变量示例、一键部署脚本与构建上下文忽略清单 | 公网部署需前置反向代理提供 HTTPS |
+| `apps/cloud-server/test/cloud-server.test.mjs` | 鉴权、游戏与封面管理、事务增量上传、乐观锁冲突、云端备份轮换与回滚集成测试 | 只用系统临时目录和合成数据 |
 
 ## 7. Switch 大气层客户端
 

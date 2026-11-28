@@ -10,26 +10,14 @@ import {
   decodeCloudRelativePath,
   isCloudBackupRestoreRequest,
   isCloudCreateTransactionRequest,
-  isCloudLoginRequest,
-  isCloudRegisterRequest,
-  isCloudResetPasswordRequest,
   isCloudRevision,
-  isCloudSendCodeRequest,
   isOpaqueId,
 } from '@savedata-sync/shared'
 import type { OperationResult } from '@savedata-sync/shared'
-import { AccountStore } from './accounts.ts'
-import { TokenAuthenticator, extractBearerToken, resolveClientIp } from './auth.ts'
+import { TokenAuthenticator } from './auth.ts'
 import type { CloudServerConfig } from './config.ts'
 import { CloudServerError, toCloudServerError } from './errors.ts'
-import type { EmailSender } from './mailer.ts'
 import type { CloudStorage } from './storage.ts'
-
-/** 创建云同步 HTTP 服务的可选依赖。 */
-export interface CloudHttpServerOptions {
-  readonly accountStore?: AccountStore
-  readonly emailSender?: EmailSender
-}
 
 /** 已启动的云同步 HTTP 服务句柄。 */
 export interface CloudHttpServer {
@@ -42,12 +30,6 @@ export interface CloudHttpServer {
 interface ParsedRoute {
   readonly kind:
     | 'health'
-    | 'auth-send-code'
-    | 'auth-register'
-    | 'auth-login'
-    | 'auth-reset-password'
-    | 'auth-logout'
-    | 'account-me'
     | 'games'
     | 'game'
     | 'poster'
@@ -225,43 +207,6 @@ function parseRoute(request: IncomingMessage): ParsedRoute {
     parseQuery(rawQuery, [])
     return {
       kind: 'health',
-      gameId: null,
-      txId: null,
-      fileIndex: null,
-      backupId: null,
-      path: null,
-      revision: null,
-    }
-  }
-
-  if (segments.length === 4 && resource === 'auth' && method === 'POST') {
-    parseQuery(rawQuery, [])
-    const authKindMap: Readonly<Record<string, ParsedRoute['kind']>> = {
-      'send-code': 'auth-send-code',
-      register: 'auth-register',
-      login: 'auth-login',
-      'reset-password': 'auth-reset-password',
-      logout: 'auth-logout',
-    }
-    const matched = authKindMap[gameId ?? '']
-    if (matched) {
-      return {
-        kind: matched,
-        gameId: null,
-        txId: null,
-        fileIndex: null,
-        backupId: null,
-        path: null,
-        revision: null,
-      }
-    }
-    invalidRequest('Unknown auth route.')
-  }
-
-  if (segments.length === 4 && resource === 'account' && gameId === 'me' && method === 'GET') {
-    parseQuery(rawQuery, [])
-    return {
-      kind: 'account-me',
       gameId: null,
       txId: null,
       fileIndex: null,
@@ -557,51 +502,12 @@ function sendFailure(response: ServerResponse, error: unknown, maxJsonBytes: num
   )
 }
 
-async function sendBinaryDownloadStream(
-  response: ServerResponse,
-  accountStore: AccountStore,
-  userId: string,
-  opened: {
-    readonly stream: NodeJS.ReadableStream & { destroy(): void }
-    readonly sizeBytes: number
-    readonly sha256: string
-    readonly modifiedAt: number | null
-    readonly revision?: number | null
-  },
-): Promise<void> {
-  try {
-    await accountStore.assertDownloadAllowed(userId, opened.sizeBytes)
-    const headers: Record<string, string | number> = {
-      'content-type': 'application/octet-stream',
-      'content-length': opened.sizeBytes,
-      'cache-control': 'no-store',
-      [CLOUD_HEADERS.sha256]: opened.sha256,
-      [CLOUD_HEADERS.protocolVersion]: String(CLOUD_PROTOCOL_VERSION),
-    }
-    if (opened.modifiedAt !== null) {
-      headers[CLOUD_HEADERS.modifiedAt] = String(opened.modifiedAt)
-    }
-    if (opened.revision !== undefined && opened.revision !== null) {
-      headers[CLOUD_HEADERS.revision] = String(opened.revision)
-    }
-    response.writeHead(200, headers)
-    await pipeline(opened.stream, response)
-    await accountStore.recordDownloadedBytes(userId, opened.sizeBytes)
-  } finally {
-    opened.stream.destroy()
-  }
-}
-
-/** 创建自托管与官方多用户云同步 HTTP REST 服务，由调用方调用 start 和 stop 控制生命周期。 */
+/** 创建自托管云同步 HTTP REST 服务，由调用方调用 start 和 stop 控制生命周期。 */
 export function createCloudHttpServer(
   config: CloudServerConfig,
   storage: CloudStorage,
-  options: CloudHttpServerOptions = {},
 ): CloudHttpServer {
-  const authMode = config.authMode ?? 'token'
-  const tokenAuthenticator =
-    authMode === 'token' ? new TokenAuthenticator(config.apiToken, config.isTrustProxy) : null
-  const accountStore = options.accountStore ?? new AccountStore(config, options.emailSender ?? null)
+  const authenticator = new TokenAuthenticator(config.apiToken, config.isTrustProxy)
   const server: Server = createServer((request, response) => {
     void handleRequest(request, response).catch((error: unknown) => {
       sendFailure(response, error, config.limits.maxJsonBytes)
@@ -616,94 +522,16 @@ export function createCloudHttpServer(
       sendJson(
         response,
         200,
-        {
-          status: 'success',
-          value: {
-            ...storage.health(),
-            authMode,
-            isEmailVerificationRequired: accountStore.isEmailVerificationRequired(),
-          },
-        },
+        { status: 'success', value: storage.health() },
         config.limits.maxJsonBytes,
       )
       return
     }
 
-    if (
-      route.kind === 'auth-send-code' ||
-      route.kind === 'auth-register' ||
-      route.kind === 'auth-login' ||
-      route.kind === 'auth-reset-password'
-    ) {
-      if (authMode !== 'account') {
-        invalidRequest('Account authentication is disabled in token mode.')
-      }
-      const clientIp = resolveClientIp(request, config.isTrustProxy)
-      const body = await readJsonBody(request, config.limits.maxJsonBytes)
-      if (route.kind === 'auth-send-code') {
-        if (!isCloudSendCodeRequest(body)) {
-          invalidRequest('Invalid send-code payload.')
-        }
-        await accountStore.sendVerificationCode(body.email, body.purpose, clientIp)
-        sendJson(response, 200, { status: 'success', value: null }, config.limits.maxJsonBytes)
-        return
-      }
-      if (route.kind === 'auth-register') {
-        if (!isCloudRegisterRequest(body)) {
-          invalidRequest('Invalid registration payload.')
-        }
-        const session = await accountStore.register(
-          body.email,
-          body.password,
-          body.verificationCode,
-          clientIp,
-        )
-        sendJson(response, 201, { status: 'success', value: session }, config.limits.maxJsonBytes)
-        return
-      }
-      if (route.kind === 'auth-login') {
-        if (!isCloudLoginRequest(body)) {
-          invalidRequest('Invalid login payload.')
-        }
-        const session = await accountStore.login(body.email, body.password, clientIp)
-        sendJson(response, 200, { status: 'success', value: session }, config.limits.maxJsonBytes)
-        return
-      }
-      if (!isCloudResetPasswordRequest(body)) {
-        invalidRequest('Invalid password reset payload.')
-      }
-      await accountStore.resetPassword(
-        body.email,
-        body.verificationCode,
-        body.newPassword,
-        clientIp,
-      )
-      sendJson(response, 200, { status: 'success', value: null }, config.limits.maxJsonBytes)
-      return
-    }
-
-    const auth =
-      authMode === 'account'
-        ? await accountStore.authenticateSession(request)
-        : (tokenAuthenticator as TokenAuthenticator).authenticate(request)
+    const auth = authenticator.authenticate(request)
     const userId = auth.userId
 
     switch (route.kind) {
-      case 'auth-logout': {
-        if (authMode === 'account') {
-          const token = extractBearerToken(request)
-          if (token) {
-            await accountStore.logout(token)
-          }
-        }
-        sendJson(response, 200, { status: 'success', value: null }, config.limits.maxJsonBytes)
-        return
-      }
-      case 'account-me': {
-        const profile = await accountStore.getAccountProfile(userId)
-        sendJson(response, 200, { status: 'success', value: profile }, config.limits.maxJsonBytes)
-        return
-      }
       case 'games': {
         if (request.method === 'GET') {
           const games = await storage.listGames(userId)
@@ -731,7 +559,6 @@ export function createCloudHttpServer(
         const gameId = route.gameId ?? ''
         if (request.method === 'GET') {
           const poster = await storage.readPoster(userId, gameId)
-          await accountStore.assertDownloadAllowed(userId, poster.bytes.length)
           response.writeHead(200, {
             'content-type': POSTER_MIME_TYPES[poster.format],
             'content-length': poster.bytes.length,
@@ -740,7 +567,6 @@ export function createCloudHttpServer(
             [CLOUD_HEADERS.protocolVersion]: String(CLOUD_PROTOCOL_VERSION),
           })
           response.end(poster.bytes)
-          await accountStore.recordDownloadedBytes(userId, poster.bytes.length)
           return
         }
         if (request.method === 'PUT') {
@@ -804,7 +630,25 @@ export function createCloudHttpServer(
           route.path ?? [],
           route.revision ?? undefined,
         )
-        await sendBinaryDownloadStream(response, accountStore, userId, opened)
+        try {
+          const headers: Record<string, string | number> = {
+            'content-type': 'application/octet-stream',
+            'content-length': opened.sizeBytes,
+            'cache-control': 'no-store',
+            [CLOUD_HEADERS.sha256]: opened.sha256,
+            [CLOUD_HEADERS.protocolVersion]: String(CLOUD_PROTOCOL_VERSION),
+          }
+          if (opened.modifiedAt !== null) {
+            headers[CLOUD_HEADERS.modifiedAt] = String(opened.modifiedAt)
+          }
+          if (opened.revision !== null) {
+            headers[CLOUD_HEADERS.revision] = String(opened.revision)
+          }
+          response.writeHead(200, headers)
+          await pipeline(opened.stream, response)
+        } finally {
+          opened.stream.destroy()
+        }
         return
       }
       case 'backups': {
@@ -838,7 +682,22 @@ export function createCloudHttpServer(
           route.backupId ?? '',
           route.path ?? [],
         )
-        await sendBinaryDownloadStream(response, accountStore, userId, opened)
+        try {
+          const headers: Record<string, string | number> = {
+            'content-type': 'application/octet-stream',
+            'content-length': opened.sizeBytes,
+            'cache-control': 'no-store',
+            [CLOUD_HEADERS.sha256]: opened.sha256,
+            [CLOUD_HEADERS.protocolVersion]: String(CLOUD_PROTOCOL_VERSION),
+          }
+          if (opened.modifiedAt !== null) {
+            headers[CLOUD_HEADERS.modifiedAt] = String(opened.modifiedAt)
+          }
+          response.writeHead(200, headers)
+          await pipeline(opened.stream, response)
+        } finally {
+          opened.stream.destroy()
+        }
         return
       }
       case 'backup-restore': {
@@ -859,9 +718,8 @@ export function createCloudHttpServer(
   }
 
   return {
-    async start(): Promise<{ readonly host: string; readonly port: number }> {
-      await accountStore.initialize()
-      return await new Promise((resolve, reject) => {
+    start(): Promise<{ readonly host: string; readonly port: number }> {
+      return new Promise((resolve, reject) => {
         server.once('error', reject)
         server.listen(config.port, config.host, () => {
           server.off('error', reject)

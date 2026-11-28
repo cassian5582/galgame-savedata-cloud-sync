@@ -11,11 +11,8 @@ import {
   CLOUD_LIMITS,
   CLOUD_PROTOCOL_VERSION,
   CLOUD_ROUTES,
-  OFFICIAL_CLOUD_SERVER_CA_PEM,
   SYNC_LIMITS,
   encodeCloudRelativePath,
-  isCloudAccountProfile,
-  isCloudAuthSessionResult,
   isCloudBackupList,
   isCloudBackupRestoreResult,
   isCloudGameSnapshot,
@@ -24,7 +21,6 @@ import {
   isCloudRevision,
   isCloudTransactionCommitResult,
   isCloudTransactionCreated,
-  isOfficialCloudServerUrl,
   isOpaqueId,
   isOperationResult,
   isPosterHash,
@@ -32,8 +28,6 @@ import {
   isSyncBackupManifest,
 } from '@savedata-sync/shared'
 import type {
-  CloudAccountProfile,
-  CloudAuthSessionResult,
   CloudBackupList,
   CloudBackupRestoreRequest,
   CloudBackupRestoreResult,
@@ -41,10 +35,6 @@ import type {
   CloudGameSnapshot,
   CloudGameSummary,
   CloudHealthInfo,
-  CloudLoginRequest,
-  CloudRegisterRequest,
-  CloudResetPasswordRequest,
-  CloudSendCodeRequest,
   CloudTransactionCommitResult,
   CloudTransactionCreated,
   SyncBackupManifest,
@@ -247,14 +237,8 @@ function openHttpRequest(
   headers: Readonly<Record<string, string | number>>,
   timeoutMs: number,
 ): ReturnType<typeof httpRequest> {
-  if (url.protocol === 'https:') {
-    const ca =
-      OFFICIAL_CLOUD_SERVER_CA_PEM.trim().length > 0 && isOfficialCloudServerUrl(url.origin)
-        ? OFFICIAL_CLOUD_SERVER_CA_PEM
-        : undefined
-    return httpsRequest(url, { method, headers, timeout: timeoutMs, ...(ca ? { ca } : {}) })
-  }
-  return httpRequest(url, { method, headers, timeout: timeoutMs })
+  const requestFn = url.protocol === 'https:' ? httpsRequest : httpRequest
+  return requestFn(url, { method, headers, timeout: timeoutMs })
 }
 
 function isPosterHashEnvelope(value: unknown): value is { readonly posterHash: string } {
@@ -393,74 +377,6 @@ export class CloudHttpClient {
   /** 读取云服务器健康状态与协议版本；此接口不需要鉴权。 */
   health(baseUrl: string, signal?: AbortSignal): Promise<CloudHealthInfo> {
     return this.sendJson('GET', baseUrl, CLOUD_ROUTES.health, isCloudHealthInfo, { signal })
-  }
-
-  /** 请求服务端发送邮箱验证码。 */
-  async sendAuthCode(
-    baseUrl: string,
-    payload: CloudSendCodeRequest,
-    signal?: AbortSignal,
-  ): Promise<void> {
-    await this.sendJson('POST', baseUrl, CLOUD_ROUTES.authSendCode, isNullValue, {
-      body: payload,
-      signal,
-    })
-  }
-
-  /** 在官方账号模式服务器注册新账号并获取会话令牌。 */
-  registerAccount(
-    baseUrl: string,
-    payload: CloudRegisterRequest,
-    signal?: AbortSignal,
-  ): Promise<CloudAuthSessionResult> {
-    return this.sendJson('POST', baseUrl, CLOUD_ROUTES.authRegister, isCloudAuthSessionResult, {
-      body: payload,
-      signal,
-    })
-  }
-
-  /** 使用邮箱与密码登录并获取个人会话令牌。 */
-  loginAccount(
-    baseUrl: string,
-    payload: CloudLoginRequest,
-    signal?: AbortSignal,
-  ): Promise<CloudAuthSessionResult> {
-    return this.sendJson('POST', baseUrl, CLOUD_ROUTES.authLogin, isCloudAuthSessionResult, {
-      body: payload,
-      signal,
-    })
-  }
-
-  /** 通过邮箱验证码重置账号密码。 */
-  async resetPassword(
-    baseUrl: string,
-    payload: CloudResetPasswordRequest,
-    signal?: AbortSignal,
-  ): Promise<void> {
-    await this.sendJson('POST', baseUrl, CLOUD_ROUTES.authResetPassword, isNullValue, {
-      body: payload,
-      signal,
-    })
-  }
-
-  /** 吊销当前个人会话令牌。 */
-  async logoutAccount(baseUrl: string, token: string, signal?: AbortSignal): Promise<void> {
-    await this.sendJson('POST', baseUrl, CLOUD_ROUTES.authLogout, isNullValue, {
-      token,
-      signal,
-    })
-  }
-
-  /** 读取当前账号信息及当月/累计出网下载流量统计。 */
-  getAccountProfile(
-    baseUrl: string,
-    token: string,
-    signal?: AbortSignal,
-  ): Promise<CloudAccountProfile> {
-    return this.sendJson('GET', baseUrl, CLOUD_ROUTES.accountMe, isCloudAccountProfile, {
-      token,
-      signal,
-    })
   }
 
   /** 列出云端游戏列表。 */
