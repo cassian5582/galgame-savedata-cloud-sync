@@ -18,6 +18,7 @@ tags: [功能清单, 开发进度, 云同步]
 - [5. Switch 端](#5-switch-端)
 - [6. 验证结果](#6-验证结果)
 - [7. 仍待完成](#7-仍待完成)
+- [8. 自托管服务器状态](#8-自托管服务器状态)
 
 ## 1. 局域网同步基础
 
@@ -76,7 +77,18 @@ Switch 支持自托管 Token 配置；真实大气层设备验收仍待完成。
 
 ## 6. 验证结果
 
-类型检查、ESLint、构建和 Node 测试已通过；完整 `pnpm lint` 还需要配置 JDK 才能运行 Android Checkstyle。Android 原生构建和真机验收仍待具备对应工具与设备。
+截至 2026-11-29，类型检查、ESLint、构建和 Node 测试已通过：共享包 40 项、云服务端 6 项、桌面端 53 项测试通过。Android 与共享包的协议、能力和共用格式版本测试通过；Switch C++ 与 TypeScript 云同步互通夹具测试通过。
+
+完整 `pnpm lint` 在 ESLint 完成后因当前环境缺少 JDK 停在 Android Checkstyle，Android 原生单元测试和 APK 构建未运行。
+
+版本同步结果：
+
+| 范围 | 结果 |
+| --- | --- |
+| 应用版本 | 桌面端界面、移动端界面和 Android 构建都读取 `scripts/app-version.mjs`；当前仓库没有 release tag，计算结果为 `0.0.0+unknown` |
+| 局域网协议 | 共享包 `PROTOCOL_VERSION=5`，Android `TransferSchema.PROTOCOL_VERSION=5` |
+| 云同步协议 | 共享包和服务端 `CLOUD_PROTOCOL_VERSION=1`，Switch `kCloudProtocolVersion=1` |
+| 云端资源上限 | 共享包、服务端和 Switch 互通夹具中的文件数、单文件体积、事务总体积和 Token 长度一致 |
 
 ## 7. 仍待完成
 
@@ -84,3 +96,10 @@ Switch 支持自托管 Token 配置；真实大气层设备验收仍待完成。
 - Windows/Linux 图形界面实际启动验收。
 - Switch 大气层真机读取存档和 HTTPS 连接验收。
 - 正式服务器部署后的公网健康检查和 Token 云同步复验。
+
+## 8. 自托管服务器状态
+
+- 服务端代码已更新到提交 `ddfbcf9`，容器使用 token-only 构建运行。
+- 公网 HTTPS 健康检查通过，返回云同步协议版本 `1`；Token 访问 `/api/v1/games` 返回现有 2 个 `default` 用户云端游戏。
+- 云端 `default` 用户的游戏、存档、备份和封面目录均保留；账号目录、用户账号文件和 SMTP 配置已清理。
+- Nginx 证书已按当前公网实例重新签发，证书校验通过。
