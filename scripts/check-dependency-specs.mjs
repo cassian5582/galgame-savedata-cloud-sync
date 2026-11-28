@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { REPO_ROOT } from './local-environment.mjs'
 
-const PACKAGES = ['.', 'apps/desktop', 'apps/mobile', 'apps/shared']
+const PACKAGES = ['.', 'apps/cloud-server', 'apps/desktop', 'apps/mobile', 'apps/shared']
 const EXACT = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 // 和 Capacitor 运行时包同版本整组升级，不能单独被 pnpm update 带走。
 const EXACT_DEV_DEPENDENCIES = new Set(['@capacitor/cli'])

@@ -14,6 +14,7 @@ tags: [代码地图]
 - [3. 桌面端](#3-桌面端)
 - [4. 移动端网页层](#4-移动端网页层)
 - [5. Android 原生](#5-android-原生)
+- [6. 云同步服务端](#6-云同步服务端)
 
 “重要约定”只写改这个路径时不能破坏的边界。测试和检查的运行范围见[测试规范](../standards/testing.md)。
 
@@ -111,3 +112,13 @@ Java 源码都在 `apps/mobile/android/app/src/main/java/io/github/galgame/saved
 | `QrScannerPlugin.java`、`QrCameraSession.java`、`QrFrameDecoder.java`；移动 `platform/qr-scanner.ts`、`features/devices/ScanPage.tsx` | 扫码：相机权限、取景、逐帧识别二维码，扫到后交给 `connectCandidates` | 原生只给二维码原文，内容在 TS 用 shared 的 `parseConnectionQrText` 校验；相机绑定 Activity 生命周期，取景画面在透明的 WebView 下面，页面用 html 上的 `camera-live` 让出背景 |
 | `src/debug/.../DebugDiagnostics.java`、`src/debug/.../FaultInjection.java`、`src/debug/AndroidManifest.xml`、`src/release/.../FaultInjection.java` | 调试包诊断接口：adb 广播输出本机服务、连接和传输任务状态，开关存储不足、写入变慢和断开连接三类故障 | 只编进调试包，接收方要求 `android.permission.DUMP`；两份 `FaultInjection` 签名必须一致，release 版不改变行为；故障注入点和验证状态见 [Android 平台层](../architecture/android.md#15-测试范围) |
 | `apps/mobile/android/app/src/test/`、`src/androidTest/` | Java 纯边界与 3 条设备路径：目录读取、归档互通、实际目录快照 | 独立私有夹具与真实选择器授权；真实源只读 |
+
+## 6. 云同步服务端
+
+| 路径 | 作用 | 重要约定 |
+| --- | --- | --- |
+| `apps/cloud-server/package.json`、`tsconfig.json`、`vite.config.ts` | 自托管云同步服务端工程入口与单文件 ESM 打包配置 | 只依赖 `@savedata-sync/shared` 与 Node 内置模块 |
+| `apps/cloud-server/src/config.ts`、`auth.ts`、`locks.ts`、`errors.ts` | 环境变量配置、Bearer Token 常量时间校验与 IP 限流、按游戏串行互斥锁、脱敏错误映射 | 日志与错误不输出 Token 或宿主机路径；内部路径按 `users/<userId>/games/<gameId>/` 预留多用户隔离 |
+| `apps/cloud-server/src/storage.ts`、`http.ts`、`index.ts` | 存档快照扫描、事务式单文件上传与提交、乐观锁 `revision` 校验、云端备份轮换与回滚、REST HTTP 服务与启动入口 | 拒绝符号链接、路径穿越与 `.nomedia`；保留文件原始 `modifiedAt` |
+| `apps/cloud-server/Dockerfile`、`docker-compose.yml`、`.env.example` | 容器构建、挂载 `/data` 持久化卷与环境变量示例 | 公网部署需前置反向代理提供 HTTPS |
+| `apps/cloud-server/test/cloud-server.test.mjs` | 鉴权、游戏与封面管理、事务增量上传、乐观锁冲突、云端备份轮换与回滚集成测试 | 只用系统临时目录和合成数据 |
