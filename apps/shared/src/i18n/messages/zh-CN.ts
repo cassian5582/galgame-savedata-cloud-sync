@@ -500,6 +500,30 @@ export const zhCN = {
   'cloud.serverUrl': '服务器地址',
   'cloud.serverToken': '访问令牌',
   'cloud.serverTokenKeepHint': '留空保留已保存令牌',
+  'cloud.officialServer': '官方服务器',
+  'cloud.selfHostedServer': '自托管服务器',
+  'cloud.authLogin': '登录',
+  'cloud.authRegister': '注册',
+  'cloud.authResetPassword': '重置密码',
+  'cloud.authLogout': '退出登录',
+  'cloud.email': '邮箱',
+  'cloud.password': '密码',
+  'cloud.newPassword': '新密码',
+  'cloud.verificationCode': '邮箱验证码',
+  'cloud.sendCode': '发送验证码',
+  'cloud.codeSent': '验证码已发送到邮箱',
+  'cloud.passwordResetDone': '密码已重置，请使用新密码登录',
+  'cloud.downloadTraffic': ({ monthly, total }: { monthly: string; total: string }): string =>
+    `已用下载流量：本月 ${monthly} / 累计 ${total}`,
+  'cloud.downloadTrafficWithQuota': ({
+    monthly,
+    quota,
+    total,
+  }: {
+    monthly: string
+    quota: string
+    total: string
+  }): string => `已用下载流量：本月 ${monthly} / ${quota}（累计 ${total}）`,
   'cloud.testConnection': '测试连接',
   'cloud.testSuccess': ({ name, count }: { name: string; count: number }): string =>
     `已连接 ${name}，共 ${count} 个云端游戏`,

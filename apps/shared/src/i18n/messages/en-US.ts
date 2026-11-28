@@ -511,6 +511,23 @@ export const enUS: Messages = {
   'cloud.serverUrl': 'Server URL',
   'cloud.serverToken': 'Access token',
   'cloud.serverTokenKeepHint': 'Leave empty to keep saved token',
+  'cloud.officialServer': 'Official server',
+  'cloud.selfHostedServer': 'Self-hosted server',
+  'cloud.authLogin': 'Sign in',
+  'cloud.authRegister': 'Register',
+  'cloud.authResetPassword': 'Reset password',
+  'cloud.authLogout': 'Sign out',
+  'cloud.email': 'Email',
+  'cloud.password': 'Password',
+  'cloud.newPassword': 'New password',
+  'cloud.verificationCode': 'Verification code',
+  'cloud.sendCode': 'Send code',
+  'cloud.codeSent': 'Verification code sent',
+  'cloud.passwordResetDone': 'Password reset. Sign in with your new password.',
+  'cloud.downloadTraffic': ({ monthly, total }) =>
+    `Download usage: ${monthly} this month / ${total} total`,
+  'cloud.downloadTrafficWithQuota': ({ monthly, quota, total }) =>
+    `Download usage: ${monthly} / ${quota} this month (${total} total)`,
   'cloud.testConnection': 'Test connection',
   'cloud.testSuccess': ({ name, count }) => `Connected to ${name} (${count} cloud games)`,
   'cloud.insecureHttpWarning':

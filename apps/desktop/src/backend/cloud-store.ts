@@ -5,6 +5,9 @@ import {
   CLOUD_LIMITS,
   CLOUD_SECRETS_SCHEMA_VERSION,
   CLOUD_SERVERS_SCHEMA_VERSION,
+  OFFICIAL_CLOUD_SERVER_ID,
+  OFFICIAL_CLOUD_SERVER_NAME,
+  OFFICIAL_CLOUD_SERVER_URL,
   emptyCloudSecretsConfig,
   emptyCloudServersConfig,
   isCloudSecretsConfig,
@@ -14,6 +17,7 @@ import {
   normalizeCloudBaseUrl,
 } from '@savedata-sync/shared'
 import type {
+  CloudAuthMode,
   CloudGameBinding,
   CloudSecretsConfig,
   CloudServerView,
@@ -43,6 +47,9 @@ export interface UpdateCloudServerInput {
   readonly baseUrl?: string
   readonly token?: string | null
   readonly serverId?: string | null
+  readonly isOfficial?: boolean
+  readonly authMode?: CloudAuthMode
+  readonly accountEmail?: string | null
 }
 
 /** 绑定本机游戏与云端游戏的输入参数。 */
@@ -369,6 +376,21 @@ export class DesktopCloudStore {
         name: input.name === undefined ? existing.name : assertName(input.name),
         baseUrl: nextBaseUrl,
         serverId: nextServerId,
+        ...(input.isOfficial !== undefined
+          ? { isOfficial: input.isOfficial }
+          : existing.isOfficial !== undefined
+            ? { isOfficial: existing.isOfficial }
+            : {}),
+        ...(input.authMode !== undefined
+          ? { authMode: input.authMode }
+          : existing.authMode !== undefined
+            ? { authMode: existing.authMode }
+            : {}),
+        ...(input.accountEmail !== undefined
+          ? { accountEmail: input.accountEmail }
+          : existing.accountEmail !== undefined
+            ? { accountEmail: existing.accountEmail }
+            : {}),
       }
       const nextTokens = { ...secrets.tokens }
       if (input.token === null) {
@@ -422,6 +444,53 @@ export class DesktopCloudStore {
   /** 记录最近一次连通性检查返回的远端服务端 ID。 */
   async updateServerIdentity(id: string, serverId: string): Promise<CloudServerView> {
     return this.updateServer({ id, serverId })
+  }
+
+  /** 新增或更新内置官方服务器配置与当前登录账号的个人会话令牌。 */
+  async upsertOfficialServer(input: {
+    readonly serverId: string | null
+    readonly accountEmail: string
+    readonly token: string
+  }): Promise<CloudServerView> {
+    let saved: CloudServerView | null = null
+    await this.enqueueUpdate((servers, secrets) => {
+      const token = assertToken(input.token)
+      const existing = servers.servers.find((item) => item.id === OFFICIAL_CLOUD_SERVER_ID)
+      if (!existing && servers.servers.length >= CLOUD_LIMITS.maxServers) {
+        throw new HttpOperationError(
+          'resource-limit',
+          'The number of saved cloud servers reached the limit.',
+        )
+      }
+      const nextServer: SavedCloudServer = {
+        id: OFFICIAL_CLOUD_SERVER_ID,
+        name: OFFICIAL_CLOUD_SERVER_NAME,
+        baseUrl: OFFICIAL_CLOUD_SERVER_URL,
+        serverId: input.serverId ?? existing?.serverId ?? null,
+        createdAt: existing?.createdAt ?? Date.now(),
+        isOfficial: true,
+        authMode: 'account',
+        accountEmail: input.accountEmail,
+      }
+      const nextServersList = existing
+        ? servers.servers.map((item) => (item.id === OFFICIAL_CLOUD_SERVER_ID ? nextServer : item))
+        : [...servers.servers, nextServer]
+      const nextServers: CloudServersConfig = {
+        schemaVersion: CLOUD_SERVERS_SCHEMA_VERSION,
+        servers: nextServersList,
+        bindings: servers.bindings,
+      }
+      const nextSecrets: CloudSecretsConfig = {
+        schemaVersion: CLOUD_SECRETS_SCHEMA_VERSION,
+        tokens: { ...secrets.tokens, [OFFICIAL_CLOUD_SERVER_ID]: token },
+      }
+      saved = toServerView(nextServer, nextSecrets)
+      return { servers: nextServers, secrets: nextSecrets }
+    })
+    if (!saved) {
+      throw new HttpOperationError('internal-error', 'Failed to save official cloud server state.')
+    }
+    return saved
   }
 
   /** 绑定或更新本机游戏与云端游戏的关联；目标云端游戏变更时清空上次同步版本号。 */

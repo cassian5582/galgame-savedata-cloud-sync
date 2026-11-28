@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { finished } from 'node:stream/promises'
 import {
   BATCH_TIMEOUTS_MS,
+  OFFICIAL_CLOUD_SERVER_URL,
   POSTER_MIME_TYPES,
   SYNC_LIMITS,
   SYNC_SCHEMA_VERSION,
@@ -17,10 +18,16 @@ import {
   syncPathKey,
 } from '@savedata-sync/shared'
 import type {
+  CloudAccountProfile,
+  CloudAuthSessionResult,
   CloudBackupList,
   CloudBackupRestoreResult,
   CloudCreateTransactionRequest,
   CloudGameSummary,
+  CloudLoginRequest,
+  CloudRegisterRequest,
+  CloudResetPasswordRequest,
+  CloudSendCodeRequest,
   CloudSyncDirection,
   CloudUploadFileSpec,
   LibraryGame,
@@ -33,6 +40,7 @@ import type {
   SyncSnapshot,
 } from '@savedata-sync/shared'
 import type {
+  CloudOfficialAuthResult,
   CloudServerTestResult,
   CloudSyncJobState,
   CloudSyncPreview,
@@ -239,6 +247,76 @@ export class DesktopCloudSyncEngine {
       await this.store.updateServerIdentity(serverConfigId, health.serverId)
     }
     return { health, gameCount: games.length }
+  }
+
+  /** 向官方服务器请求发送邮箱验证码。 */
+  async sendOfficialAuthCode(payload: CloudSendCodeRequest): Promise<void> {
+    this.assertRunning()
+    await this.client.sendAuthCode(OFFICIAL_CLOUD_SERVER_URL, payload)
+  }
+
+  /** 注册官方服务器邮箱账号并保存个人会话配置。 */
+  registerOfficialAccount(payload: CloudRegisterRequest): Promise<CloudOfficialAuthResult> {
+    this.assertRunning()
+    return this.completeOfficialAuth(
+      this.client.registerAccount(OFFICIAL_CLOUD_SERVER_URL, payload),
+    )
+  }
+
+  /** 登录官方服务器邮箱账号并更新个人会话令牌。 */
+  loginOfficialAccount(payload: CloudLoginRequest): Promise<CloudOfficialAuthResult> {
+    this.assertRunning()
+    return this.completeOfficialAuth(this.client.loginAccount(OFFICIAL_CLOUD_SERVER_URL, payload))
+  }
+
+  /** 通过邮箱验证码重置官方服务器密码。 */
+  async resetOfficialPassword(payload: CloudResetPasswordRequest): Promise<void> {
+    this.assertRunning()
+    await this.client.resetPassword(OFFICIAL_CLOUD_SERVER_URL, payload)
+  }
+
+  /** 退出登录并清理本地保存的会话令牌与账号标识。 */
+  async logoutServerAccount(
+    serverConfigId: string,
+  ): Promise<ReturnType<DesktopCloudStore['snapshot']>> {
+    this.assertRunning()
+    const server = this.store.getServer(serverConfigId)
+    try {
+      const credentials = this.store.getCredentials(serverConfigId)
+      await this.client.logoutAccount(server.baseUrl, credentials.token).catch(() => undefined)
+    } catch {
+      /* 本地已无令牌时仍需清空残留账号邮箱字段。 */
+    }
+    await this.store.updateServer({ id: serverConfigId, token: null, accountEmail: null })
+    return this.store.snapshot()
+  }
+
+  /** 读取当前云服务器账号资料与已用下载流量统计。 */
+  async getAccountProfile(serverConfigId: string): Promise<CloudAccountProfile> {
+    this.assertRunning()
+    const { server, token } = this.store.getCredentials(serverConfigId)
+    return this.client.getAccountProfile(server.baseUrl, token)
+  }
+
+  private async completeOfficialAuth(
+    sessionPromise: Promise<CloudAuthSessionResult>,
+  ): Promise<CloudOfficialAuthResult> {
+    const [health, session] = await Promise.all([
+      this.client.health(OFFICIAL_CLOUD_SERVER_URL),
+      sessionPromise,
+    ])
+    const server = await this.store.upsertOfficialServer({
+      serverId: health.serverId,
+      accountEmail: session.account.email,
+      token: session.token,
+    })
+    return {
+      server,
+      profile: {
+        account: session.account,
+        usage: session.usage,
+      },
+    }
   }
 
   /** 列出云端服务器上的游戏摘要。 */

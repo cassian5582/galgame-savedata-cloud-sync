@@ -21,7 +21,12 @@ import {
   toShownError,
   unwrap,
 } from '@savedata-sync/shared'
-import type { CloudGameSummary, CloudServerView, LibraryGame } from '@savedata-sync/shared'
+import type {
+  CloudAccountProfile,
+  CloudGameSummary,
+  CloudServerView,
+  LibraryGame,
+} from '@savedata-sync/shared'
 import { Notice, useT } from '@savedata-sync/shared/ui'
 import type { CloudSyncJobState, CloudStoreSnapshot } from '../../../../bridge/cloud-bridge.ts'
 import type { AppMessage } from '../../app/app-message.ts'
@@ -91,6 +96,7 @@ export function CloudPage({
   const [quickUploadGameId, setQuickUploadGameId] = useState<string | null>(null)
   const [isMutating, setIsMutating] = useState(false)
   const [gamesRefreshNonce, setGamesRefreshNonce] = useState(0)
+  const [accountProfile, setAccountProfile] = useState<CloudAccountProfile | null>(null)
 
   const resolvedServerId =
     selectedServerId && servers.some((item) => item.id === selectedServerId)
@@ -149,6 +155,35 @@ export function CloudPage({
     }
   }, [resolvedServerId, gamesRequestKey, onRemoteGamesLoaded, showError])
 
+  useEffect(() => {
+    if (!resolvedServerId || !selectedServer?.hasToken) {
+      return
+    }
+    let isCurrent = true
+    desktopCloud()
+      .getAccountProfile(resolvedServerId)
+      .then((result) => {
+        if (isCurrent) {
+          setAccountProfile(unwrap(result))
+        }
+      })
+      .catch(() => {
+        if (isCurrent) {
+          setAccountProfile(null)
+        }
+      })
+    return () => {
+      isCurrent = false
+    }
+  }, [resolvedServerId, selectedServer?.hasToken, gamesRefreshNonce])
+
+  const activeAccountProfile =
+    resolvedServerId &&
+    selectedServer?.hasToken &&
+    (!selectedServer.isOfficial || accountProfile?.account.email === selectedServer.accountEmail)
+      ? accountProfile
+      : null
+
   const hasRunningJob = jobs.some((job) => job.status === 'running')
   useEffect(() => {
     let isCurrent = true
@@ -201,6 +236,23 @@ export function CloudPage({
       })
       .catch((cause: unknown) => showError(toShownError(cause), t('cloud.testConnection')))
       .finally(() => setTestingId(null))
+  }
+
+  function handleLogoutServer(server: CloudServerView): void {
+    if (isMutating) {
+      return
+    }
+    setIsMutating(true)
+    desktopCloud()
+      .authLogout(server.id)
+      .then(async (result) => {
+        unwrap(result)
+        setAccountProfile(null)
+        setRemoteGames([])
+        await onRefreshCloud()
+      })
+      .catch((cause: unknown) => showError(toShownError(cause)))
+      .finally(() => setIsMutating(false))
   }
 
   function handleDeleteServer(server: CloudServerView): void {
@@ -421,8 +473,10 @@ export function CloudPage({
                   <div className="cloud-server-title">
                     <CloudServerOutlined />
                     <strong>{server.name}</strong>
+                    {server.isOfficial ? <Tag color="blue">{t('cloud.officialServer')}</Tag> : null}
                     <Tag color={server.hasToken ? 'green' : 'default'}>
-                      {server.hasToken ? t('cloud.tokenSaved') : t('cloud.tokenMissing')}
+                      {server.accountEmail ??
+                        (server.hasToken ? t('cloud.tokenSaved') : t('cloud.tokenMissing'))}
                     </Tag>
                   </div>
                   <div
@@ -438,6 +492,15 @@ export function CloudPage({
                     >
                       {t('cloud.testConnection')}
                     </Button>
+                    {server.isOfficial && server.hasToken ? (
+                      <Button
+                        size="small"
+                        disabled={isDisabled || isMutating}
+                        onClick={() => handleLogoutServer(server)}
+                      >
+                        {t('cloud.authLogout')}
+                      </Button>
+                    ) : null}
                     <Button
                       size="small"
                       icon={<EditOutlined />}
@@ -475,6 +538,20 @@ export function CloudPage({
             <h2>
               {t('cloud.remoteGames')} · {selectedServer.name}
             </h2>
+            {activeAccountProfile ? (
+              <Tag color="geekblue">
+                {activeAccountProfile.usage.monthlyQuotaBytes !== null
+                  ? t('cloud.downloadTrafficWithQuota', {
+                      monthly: formatBytes(activeAccountProfile.usage.monthlyDownloadedBytes),
+                      quota: formatBytes(activeAccountProfile.usage.monthlyQuotaBytes),
+                      total: formatBytes(activeAccountProfile.usage.totalDownloadedBytes),
+                    })
+                  : t('cloud.downloadTraffic', {
+                      monthly: formatBytes(activeAccountProfile.usage.monthlyDownloadedBytes),
+                      total: formatBytes(activeAccountProfile.usage.totalDownloadedBytes),
+                    })}
+              </Tag>
+            ) : null}
             <div className="cloud-inline-actions">
               <Button
                 icon={<ReloadOutlined />}

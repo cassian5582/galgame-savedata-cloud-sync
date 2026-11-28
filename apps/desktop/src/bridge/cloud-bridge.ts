@@ -1,11 +1,14 @@
 import {
   CLOUD_LIMITS,
+  isCloudAccountProfile,
+  isCloudAuthMode,
   isCloudBackupList,
   isCloudBackupRestoreResult,
+  isCloudEmail,
   isCloudGameBinding,
+  isCloudGameSummary,
   isCloudHealthInfo,
   isCloudRevision,
-  isCloudGameSummary,
   isOpaqueId,
   isOperationError,
   isOperationResult,
@@ -16,10 +19,15 @@ import {
   normalizeCloudBaseUrl,
 } from '@savedata-sync/shared'
 import type {
+  CloudAccountProfile,
   CloudBackupList,
   CloudBackupRestoreResult,
   CloudGameSummary,
   CloudHealthInfo,
+  CloudLoginRequest,
+  CloudRegisterRequest,
+  CloudResetPasswordRequest,
+  CloudSendCodeRequest,
   CloudServerView,
   CloudSyncDirection,
   OperationError,
@@ -34,6 +42,12 @@ import type {
 } from '../backend/cloud-store.ts'
 
 export type { AddCloudServerInput, CloudStoreSnapshot, UpdateCloudServerInput }
+
+/** 官方服务器登录或注册成功返回的配置与用量摘要。 */
+export interface CloudOfficialAuthResult {
+  readonly server: CloudServerView
+  readonly profile: CloudAccountProfile
+}
 
 /** 连通性测试结果，包含服务端健康状态和当前可见游戏数量。 */
 export interface CloudServerTestResult {
@@ -212,6 +226,18 @@ export interface DesktopCloudApi {
   ): Promise<OperationResult<CloudSyncPreview>>
   /** 执行云端备份恢复到本机的计划。 */
   executeRestoreBackup(previewId: string): Promise<OperationResult<CloudSyncJobState>>
+  /** 向官方服务器请求发送邮箱验证码。 */
+  authSendCode(input: CloudSendCodeRequest): Promise<OperationResult<null>>
+  /** 使用邮箱验证码注册官方服务器账号并自动登录。 */
+  authRegister(input: CloudRegisterRequest): Promise<OperationResult<CloudOfficialAuthResult>>
+  /** 使用邮箱与密码登录官方服务器。 */
+  authLogin(input: CloudLoginRequest): Promise<OperationResult<CloudOfficialAuthResult>>
+  /** 通过邮箱验证码重置官方服务器密码。 */
+  authResetPassword(input: CloudResetPasswordRequest): Promise<OperationResult<null>>
+  /** 退出指定账号模式服务器的登录并清理会话令牌。 */
+  authLogout(serverConfigId: string): Promise<OperationResult<CloudStoreSnapshot>>
+  /** 读取当前云服务器的账号信息与出网下载流量统计。 */
+  getAccountProfile(serverConfigId: string): Promise<OperationResult<CloudAccountProfile>>
 }
 
 /** 云同步安全桥的 IPC 通道名。 */
@@ -221,6 +247,12 @@ export const CLOUD_CHANNELS = {
   updateServer: 'cloud:server-update',
   removeServer: 'cloud:server-remove',
   testServer: 'cloud:server-test',
+  authSendCode: 'cloud:auth-send-code',
+  authRegister: 'cloud:auth-register',
+  authLogin: 'cloud:auth-login',
+  authResetPassword: 'cloud:auth-reset-password',
+  authLogout: 'cloud:auth-logout',
+  accountProfile: 'cloud:account-profile',
   listGames: 'cloud:games',
   createGame: 'cloud:game-create',
   renameGame: 'cloud:game-rename',
@@ -253,6 +285,27 @@ function hasExactShape(value: unknown, keys: readonly string[]): value is Record
   )
 }
 
+function hasShapeWithOptional(
+  value: unknown,
+  requiredKeys: readonly string[],
+  optionalKeys: readonly string[],
+): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false
+  }
+  const keys = Object.keys(value)
+  if (
+    keys.length < requiredKeys.length ||
+    keys.length > requiredKeys.length + optionalKeys.length
+  ) {
+    return false
+  }
+  const allowed = new Set([...requiredKeys, ...optionalKeys])
+  return (
+    requiredKeys.every((key) => Object.hasOwn(value, key)) && keys.every((key) => allowed.has(key))
+  )
+}
+
 function isTimestamp(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= 8.64e15
 }
@@ -277,25 +330,33 @@ function invalidResult(message: string): Promise<OperationResult<never>> {
 
 function isCloudServerView(value: unknown): value is CloudServerView {
   return (
-    hasExactShape(value, [
-      'id',
-      'name',
-      'baseUrl',
-      'serverId',
-      'createdAt',
-      'hasToken',
-      'isInsecureHttp',
-    ]) &&
+    hasShapeWithOptional(
+      value,
+      ['id', 'name', 'baseUrl', 'serverId', 'createdAt', 'hasToken', 'isInsecureHttp'],
+      ['isOfficial', 'authMode', 'accountEmail'],
+    ) &&
     isOpaqueId(value.id) &&
     typeof value.name === 'string' &&
-    value.name.length > 0 &&
+    value.name.trim().length > 0 &&
     value.name.length <= CLOUD_LIMITS.maxNameLength &&
-    typeof value.baseUrl === 'string' &&
     isNormalizedCloudBaseUrl(value.baseUrl) &&
     (value.serverId === null || isOpaqueId(value.serverId)) &&
     isTimestamp(value.createdAt) &&
     typeof value.hasToken === 'boolean' &&
-    typeof value.isInsecureHttp === 'boolean'
+    typeof value.isInsecureHttp === 'boolean' &&
+    (value.isOfficial === undefined || typeof value.isOfficial === 'boolean') &&
+    (value.authMode === undefined || isCloudAuthMode(value.authMode)) &&
+    (value.accountEmail === undefined ||
+      value.accountEmail === null ||
+      isCloudEmail(value.accountEmail))
+  )
+}
+
+function isCloudOfficialAuthResult(value: unknown): value is CloudOfficialAuthResult {
+  return (
+    hasExactShape(value, ['server', 'profile']) &&
+    isCloudServerView(value.server) &&
+    isCloudAccountProfile(value.profile)
   )
 }
 
@@ -631,6 +692,26 @@ export function createCloudBridge(
         return invalidResult('恢复预览引用无效。')
       }
       return call(CLOUD_CHANNELS.executeRestoreBackup, [{ previewId }], isCloudSyncJobState)
+    },
+    authSendCode: (input: CloudSendCodeRequest) =>
+      call(CLOUD_CHANNELS.authSendCode, [input], isNullValue),
+    authRegister: (input: CloudRegisterRequest) =>
+      call(CLOUD_CHANNELS.authRegister, [input], isCloudOfficialAuthResult),
+    authLogin: (input: CloudLoginRequest) =>
+      call(CLOUD_CHANNELS.authLogin, [input], isCloudOfficialAuthResult),
+    authResetPassword: (input: CloudResetPasswordRequest) =>
+      call(CLOUD_CHANNELS.authResetPassword, [input], isNullValue),
+    authLogout: (serverConfigId: string) => {
+      if (!isOpaqueId(serverConfigId)) {
+        return invalidResult('云服务器引用无效。')
+      }
+      return call(CLOUD_CHANNELS.authLogout, [{ serverConfigId }], isCloudStoreSnapshot)
+    },
+    getAccountProfile: (serverConfigId: string) => {
+      if (!isOpaqueId(serverConfigId)) {
+        return invalidResult('云服务器引用无效。')
+      }
+      return call(CLOUD_CHANNELS.accountProfile, [{ serverConfigId }], isCloudAccountProfile)
     },
   })
 }

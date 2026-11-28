@@ -17,7 +17,7 @@ tags: [索引]
 
 | 工作 | 状态 | 相关记忆文档 | 相关代码或配置 | 已完成 | 下一步 |
 | --- | --- | --- | --- | --- | --- |
-| 官方服务器账号体系、流量统计与多端同步更新 | active | `decisions/ADR-0010-official-server-accounts-and-usage.md`、`development/work-packages.md` | `apps/shared/`、`apps/cloud-server/`、`apps/desktop/`、`apps/mobile/`、`apps/switch/` | 官方服务器共享契约与校验；云服务端双认证模式、邮箱验证码注册/登录/改密、SMTPS 465 发信、下载出网流量账本与自签证书生成脚本 | 在桌面端（Windows / Linux）接入官方服务器入口、内置 CA 信任、邮箱登录注册与流量展示 |
+| 官方服务器账号体系、流量统计与多端同步更新 | active | `decisions/ADR-0010-official-server-accounts-and-usage.md`、`development/work-packages.md` | `apps/shared/`、`apps/cloud-server/`、`apps/desktop/`、`apps/mobile/`、`apps/switch/` | 官方服务器共享契约与校验；云服务端双认证模式、邮箱账号与下载流量账本；桌面端（Windows / Linux）官方服务器入口、固定 CA 信任与账号/流量界面 | 补齐 Android 端云同步、官方服务器、游戏名称唯一性校验与排序 |
 
 ## 按任务查找
 
