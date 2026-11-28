@@ -17,7 +17,7 @@ tags: [索引]
 
 | 工作 | 状态 | 相关记忆文档 | 相关代码或配置 | 已完成 | 下一步 |
 | --- | --- | --- | --- | --- | --- |
-| Switch 大气层原生云同步客户端（`apps/switch/`） | active | `decisions/ADR-0009-switch-atmosphere-client.md`、`architecture/switch.md`、`development/work-packages.md` | `apps/switch/`、`.github/workflows/switch-build.yml` | 架构决策与工作包基线；纯 C++17 核心引擎及宿主机单测；`libnx` 平台适配层（账号与游戏枚举、`save:/` 安全读写与写前保护备份、`libcurl` HTTPS 客户端及宿主机边界单测） | 实现 Switch 原生 SDL2 手柄界面与交互主循环 |
+| Switch 大气层原生云同步客户端（`apps/switch/`） | active | `decisions/ADR-0009-switch-atmosphere-client.md`、`architecture/switch.md`、`development/work-packages.md` | `apps/switch/`、`.github/workflows/switch-build.yml` | 架构决策与工作包基线；纯 C++17 核心引擎、平台适配层、状态控制器与 SDL2 原生手柄界面及 `.nro` `Makefile`（宿主机单测通过） | 新增 Switch CI 自动编译（`devkitpro/devkita64`）与 SD 卡/Forwarder 部署说明 |
 
 ## 按任务查找
 

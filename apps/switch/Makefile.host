@@ -14,12 +14,17 @@ PLATFORM_SRCS := \
 	src/platform/switch_save_fs.cpp \
 	src/platform/curl_transport.cpp
 
+UI_SRCS := \
+	src/ui/app_controller.cpp \
+	src/ui/sdl_ui.cpp
+
 CORE_TEST_BIN := $(BUILD_DIR)/core_tests
 PLATFORM_TEST_BIN := $(BUILD_DIR)/platform_tests
+UI_CONTROLLER_TEST_BIN := $(BUILD_DIR)/ui_controller_tests
 
 .PHONY: all test clean
 
-all: $(CORE_TEST_BIN) $(PLATFORM_TEST_BIN)
+all: $(CORE_TEST_BIN) $(PLATFORM_TEST_BIN) $(UI_CONTROLLER_TEST_BIN)
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
@@ -30,9 +35,13 @@ $(CORE_TEST_BIN): $(CORE_SRCS) test/core_tests.cpp | $(BUILD_DIR)
 $(PLATFORM_TEST_BIN): $(CORE_SRCS) $(PLATFORM_SRCS) test/platform_tests.cpp | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $(CORE_SRCS) $(PLATFORM_SRCS) test/platform_tests.cpp -o $(PLATFORM_TEST_BIN)
 
-test: $(CORE_TEST_BIN) $(PLATFORM_TEST_BIN)
+$(UI_CONTROLLER_TEST_BIN): $(CORE_SRCS) $(PLATFORM_SRCS) $(UI_SRCS) test/ui_controller_tests.cpp | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(CORE_SRCS) $(PLATFORM_SRCS) $(UI_SRCS) test/ui_controller_tests.cpp -o $(UI_CONTROLLER_TEST_BIN)
+
+test: $(CORE_TEST_BIN) $(PLATFORM_TEST_BIN) $(UI_CONTROLLER_TEST_BIN)
 	./$(CORE_TEST_BIN)
 	./$(PLATFORM_TEST_BIN)
+	./$(UI_CONTROLLER_TEST_BIN)
 
 clean:
 	rm -rf $(BUILD_DIR)
