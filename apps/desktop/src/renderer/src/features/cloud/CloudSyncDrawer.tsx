@@ -17,6 +17,8 @@ export interface CloudSyncTarget {
   readonly serverConfigId: string
   readonly serverName: string
   readonly cloudGameId: string
+  /** 打开抽屉时默认选中的同步方向；省略时默认从本机上传到云端。 */
+  readonly initialDirection?: CloudSyncDirection | undefined
 }
 
 /** {@link CloudSyncDrawer} 的参数。 */
@@ -38,7 +40,9 @@ export function CloudSyncDrawer({
   onSynced,
 }: CloudSyncDrawerProps): React.JSX.Element {
   const t = useT()
-  const [direction, setDirection] = useState<CloudSyncDirection>('local-to-cloud')
+  const initialDirection: CloudSyncDirection = target?.initialDirection ?? 'local-to-cloud'
+  const [direction, setDirection] = useState<CloudSyncDirection>(initialDirection)
+  const [scanDirection, setScanDirection] = useState<CloudSyncDirection>(initialDirection)
   const [preview, setPreview] = useState<CloudSyncPreview | null>(null)
   const [job, setJob] = useState<CloudSyncJobState | null>(null)
   const [isLoading, setIsLoading] = useState(false)
@@ -47,12 +51,13 @@ export function CloudSyncDrawer({
   const [scanNonce, setScanNonce] = useState(0)
 
   const targetKey = target
-    ? `${target.localGameId}:${target.serverConfigId}:${target.cloudGameId}`
+    ? `${target.localGameId}:${target.serverConfigId}:${target.cloudGameId}:${initialDirection}`
     : ''
   const [syncedTargetKey, setSyncedTargetKey] = useState(targetKey)
   if (syncedTargetKey !== targetKey) {
     setSyncedTargetKey(targetKey)
-    setDirection('local-to-cloud')
+    setDirection(initialDirection)
+    setScanDirection(initialDirection)
     setPreview(null)
     setJob(null)
     setIsLoading(Boolean(target))
@@ -71,7 +76,7 @@ export function CloudSyncDrawer({
         localGameId: target.localGameId,
         serverConfigId: target.serverConfigId,
         cloudGameId: target.cloudGameId,
-        direction: 'local-to-cloud',
+        direction: scanDirection,
         shouldBackup: true,
         shouldDeleteExtras: false,
       })
@@ -98,7 +103,7 @@ export function CloudSyncDrawer({
     return () => {
       isCurrent = false
     }
-  }, [target, scanNonce])
+  }, [target, scanNonce, scanDirection])
 
   const activeJobId = job?.status === 'running' ? job.jobId : null
   useEffect(() => {
@@ -163,6 +168,7 @@ export function CloudSyncDrawer({
     setIsLoading(true)
     setJob(null)
     setError(null)
+    setScanDirection(direction)
     setScanNonce((value) => value + 1)
   }
 

@@ -745,6 +745,41 @@ body {
 .cloud-settings-card {
   border-radius: var(--ss-r-md);
 }
+.cloud-empty-action {
+  margin-top: 8px;
+}
+.game-cloud-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ss-line);
+}
+.game-cloud-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--ss-line);
+  border-radius: var(--ss-r-md);
+  background: var(--ss-group);
+}
+.game-cloud-server {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ss-muted);
+  font-size: 13px;
+}
+.game-cloud-buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .cloud-drawer-stack {
   display: flex;
   flex-direction: column;

@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button, Empty, Tooltip } from 'antd'
-import { ControlOutlined, HistoryOutlined } from '@ant-design/icons'
+import {
+  CloudDownloadOutlined,
+  CloudServerOutlined,
+  CloudUploadOutlined,
+  ControlOutlined,
+  HistoryOutlined,
+} from '@ant-design/icons'
 import {
   emptyLibrary,
   formatConnectionAddress,
@@ -837,6 +843,25 @@ export function DesktopApp({
     setIsImportOpen(false)
     setIsAddGameOpen(true)
   }
+  function quickUploadGameToCloud(localGame: LibraryGame, serverConfigId: string): void {
+    const server = cloudSnapshot.servers.find((item) => item.id === serverConfigId)
+    if (!server) {
+      return
+    }
+    run(async () => {
+      const created = unwrap(await desktopCloud().createGame(serverConfigId, localGame.name))
+      unwrap(await desktopCloud().bindGame(localGame.id, serverConfigId, created.gameId))
+      await refreshCloud()
+      setCloudSyncTarget({
+        localGameId: localGame.id,
+        gameName: localGame.name,
+        serverConfigId,
+        serverName: server.name,
+        cloudGameId: created.gameId,
+        initialDirection: 'local-to-cloud',
+      })
+    })
+  }
   function startImportCloudGame(serverConfigId: string, remoteGame: CloudGameSummary): void {
     setImportedGame(null)
     setImportedCloudGame({ serverConfigId, game: remoteGame })
@@ -958,7 +983,7 @@ export function DesktopApp({
           navigation.open('transfer')
         }}
         onManageDevices={() => navigation.open('devices')}
-        onOpenCloudSync={(serverConfigId, cloudGameId) => {
+        onOpenCloudSync={(serverConfigId, cloudGameId, direction) => {
           const serverName =
             cloudSnapshot.servers.find((item) => item.id === serverConfigId)?.name ??
             t('common.unknown')
@@ -968,8 +993,10 @@ export function DesktopApp({
             serverConfigId,
             serverName,
             cloudGameId,
+            initialDirection: direction,
           })
         }}
+        onQuickUploadCloud={(serverConfigId) => quickUploadGameToCloud(game, serverConfigId)}
         onOpenCloudBackups={(serverConfigId, cloudGameId) => {
           const serverName =
             cloudSnapshot.servers.find((item) => item.id === serverConfigId)?.name ??
@@ -1178,6 +1205,106 @@ export function DesktopApp({
           onTasks={() => openTasks(game?.id ?? null, gameCopy?.jobId ?? null)}
           onRemove={removeGame}
         />
+        {(() => {
+          if (!game) {
+            return null
+          }
+          const gameBindings = cloudSnapshot.bindings.filter((item) => item.localGameId === game.id)
+          const readyServers = cloudSnapshot.servers.filter((item) => item.hasToken)
+          if (gameBindings.length > 0) {
+            return (
+              <div className="game-cloud-actions">
+                {gameBindings.map((binding) => {
+                  const server = cloudSnapshot.servers.find(
+                    (item) => item.id === binding.serverConfigId,
+                  )
+                  const serverName = server?.name ?? t('common.unknown')
+                  const isSyncDisabled = isActive || !localRoot || !server?.hasToken
+                  return (
+                    <div key={binding.serverConfigId} className="game-cloud-row">
+                      <span className="game-cloud-server">
+                        <CloudServerOutlined />
+                        <span>{serverName}</span>
+                      </span>
+                      <div className="game-cloud-buttons">
+                        <Button
+                          type="primary"
+                          size="small"
+                          icon={<CloudUploadOutlined />}
+                          disabled={isSyncDisabled}
+                          onClick={() => {
+                            setIsGameActionDialogOpen(false)
+                            setCloudSyncTarget({
+                              localGameId: game.id,
+                              gameName: game.name,
+                              serverConfigId: binding.serverConfigId,
+                              serverName,
+                              cloudGameId: binding.cloudGameId,
+                              initialDirection: 'local-to-cloud',
+                            })
+                          }}
+                        >
+                          {t('cloud.syncToCloud')}
+                        </Button>
+                        <Button
+                          size="small"
+                          icon={<CloudDownloadOutlined />}
+                          disabled={isSyncDisabled}
+                          onClick={() => {
+                            setIsGameActionDialogOpen(false)
+                            setCloudSyncTarget({
+                              localGameId: game.id,
+                              gameName: game.name,
+                              serverConfigId: binding.serverConfigId,
+                              serverName,
+                              cloudGameId: binding.cloudGameId,
+                              initialDirection: 'cloud-to-local',
+                            })
+                          }}
+                        >
+                          {t('cloud.syncFromCloud')}
+                        </Button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )
+          }
+          if (readyServers.length > 0) {
+            return (
+              <div className="game-cloud-actions">
+                <div className="game-cloud-row">
+                  <span className="game-cloud-server">
+                    <CloudServerOutlined />
+                    <span>
+                      {readyServers.length === 1 && readyServers[0]
+                        ? readyServers[0].name
+                        : t('cloud.servers')}
+                    </span>
+                  </span>
+                  <Button
+                    type="primary"
+                    size="small"
+                    icon={<CloudUploadOutlined />}
+                    disabled={isActive || !localRoot}
+                    onClick={() => {
+                      setIsGameActionDialogOpen(false)
+                      if (readyServers.length === 1 && readyServers[0]) {
+                        quickUploadGameToCloud(game, readyServers[0].id)
+                      } else {
+                        go('edit')
+                      }
+                    }}
+                  >
+                    {t('cloud.quickUploadLocal')}
+                  </Button>
+                </div>
+              </div>
+            )
+          }
+          return null
+        })()}
       </GameActionDialog>
       <DeviceEditorDialog
         isOpen={isDeviceEditorOpen}

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button, Card, Empty, Input, Modal, Progress, Select, Skeleton, Tag } from 'antd'
 import {
   ApiOutlined,
+  CloudDownloadOutlined,
   CloudServerOutlined,
+  CloudUploadOutlined,
   DeleteOutlined,
   DownloadOutlined,
   EditOutlined,
@@ -11,7 +13,6 @@ import {
   PlusOutlined,
   ReloadOutlined,
   StopOutlined,
-  SyncOutlined,
 } from '@ant-design/icons'
 import { formatBytes, formatShortDateTime, toShownError, unwrap } from '@savedata-sync/shared'
 import type { CloudGameSummary, CloudServerView, LibraryGame } from '@savedata-sync/shared'
@@ -71,6 +72,8 @@ export function CloudPage({
   const [renameDraft, setRenameDraft] = useState('')
   const [bindingTarget, setBindingTarget] = useState<CloudGameSummary | null>(null)
   const [bindLocalGameId, setBindLocalGameId] = useState<string | null>(null)
+  const [isQuickUploadOpen, setIsQuickUploadOpen] = useState(false)
+  const [quickUploadGameId, setQuickUploadGameId] = useState<string | null>(null)
   const [isMutating, setIsMutating] = useState(false)
   const [gamesRefreshNonce, setGamesRefreshNonce] = useState(0)
 
@@ -86,6 +89,16 @@ export function CloudPage({
   const selectedServer = servers.find((item) => item.id === resolvedServerId) ?? null
   const gamesRequestKey = resolvedServerId ? `${resolvedServerId}:${gamesRefreshNonce}` : null
   const isLoadingGames = gamesRequestKey !== null && loadedGamesKey !== gamesRequestKey
+  const unboundLocalGames = selectedServer
+    ? games.filter(
+        (gameItem) =>
+          !bindings.some(
+            (binding) =>
+              binding.serverConfigId === selectedServer.id && binding.localGameId === gameItem.id,
+          ),
+      )
+    : []
+  const hasReadyUnboundLocalGame = unboundLocalGames.some((item) => item.rootId !== null)
 
   const refreshGames = useCallback(() => {
     setGamesRefreshNonce((value) => value + 1)
@@ -291,6 +304,43 @@ export function CloudPage({
       .finally(() => setIsMutating(false))
   }
 
+  function openQuickUpload(): void {
+    const firstReady = unboundLocalGames.find((item) => item.rootId !== null) ?? null
+    setQuickUploadGameId(firstReady?.id ?? null)
+    setIsQuickUploadOpen(true)
+  }
+
+  function handleQuickUpload(): void {
+    if (!selectedServer || !quickUploadGameId || isMutating) {
+      return
+    }
+    const localGame = games.find((item) => item.id === quickUploadGameId)
+    if (!localGame || localGame.rootId === null) {
+      return
+    }
+    setIsMutating(true)
+    desktopCloud()
+      .createGame(selectedServer.id, localGame.name)
+      .then(async (result) => {
+        const created = unwrap(result)
+        unwrap(await desktopCloud().bindGame(localGame.id, selectedServer.id, created.gameId))
+        setIsQuickUploadOpen(false)
+        setQuickUploadGameId(null)
+        await onRefreshCloud()
+        refreshGames()
+        onOpenCloudSync({
+          localGameId: localGame.id,
+          gameName: localGame.name,
+          serverConfigId: selectedServer.id,
+          serverName: selectedServer.name,
+          cloudGameId: created.gameId,
+          initialDirection: 'local-to-cloud',
+        })
+      })
+      .catch((cause: unknown) => showError(toShownError(cause)))
+      .finally(() => setIsMutating(false))
+  }
+
   function handleCancelJob(jobId: string): void {
     desktopCloud()
       .cancelJob(jobId)
@@ -394,8 +444,15 @@ export function CloudPage({
               </Button>
               <Button
                 type="primary"
+                icon={<CloudUploadOutlined />}
+                disabled={isDisabled || !selectedServer.hasToken || !hasReadyUnboundLocalGame}
+                onClick={openQuickUpload}
+              >
+                {t('cloud.quickUploadLocal')}
+              </Button>
+              <Button
                 icon={<PlusOutlined />}
-                disabled={isDisabled}
+                disabled={isDisabled || !selectedServer.hasToken}
                 onClick={() => {
                   setNewGameName('')
                   setIsCreateOpen(true)
@@ -447,7 +504,7 @@ export function CloudPage({
                             <Button
                               type="primary"
                               size="small"
-                              icon={<SyncOutlined />}
+                              icon={<CloudUploadOutlined />}
                               disabled={isDisabled || localGame.rootId === null}
                               onClick={() =>
                                 onOpenCloudSync({
@@ -456,10 +513,28 @@ export function CloudPage({
                                   serverConfigId: selectedServer.id,
                                   serverName: selectedServer.name,
                                   cloudGameId: remote.gameId,
+                                  initialDirection: 'local-to-cloud',
                                 })
                               }
                             >
-                              {t('cloud.syncAction')}
+                              {t('cloud.syncToCloud')}
+                            </Button>
+                            <Button
+                              size="small"
+                              icon={<CloudDownloadOutlined />}
+                              disabled={isDisabled || localGame.rootId === null}
+                              onClick={() =>
+                                onOpenCloudSync({
+                                  localGameId: localGame.id,
+                                  gameName: localGame.name,
+                                  serverConfigId: selectedServer.id,
+                                  serverName: selectedServer.name,
+                                  cloudGameId: remote.gameId,
+                                  initialDirection: 'cloud-to-local',
+                                })
+                              }
+                            >
+                              {t('cloud.syncFromCloud')}
                             </Button>
                             <Button
                               size="small"
@@ -533,7 +608,20 @@ export function CloudPage({
                 })}
               </div>
             ) : (
-              <Empty description={t('cloud.noRemoteGames')} />
+              <Empty description={t('cloud.noRemoteGames')}>
+                {selectedServer.hasToken && hasReadyUnboundLocalGame ? (
+                  <div className="cloud-empty-action">
+                    <Button
+                      type="primary"
+                      icon={<CloudUploadOutlined />}
+                      disabled={isDisabled}
+                      onClick={openQuickUpload}
+                    >
+                      {t('cloud.quickUploadLocal')}
+                    </Button>
+                  </div>
+                ) : null}
+              </Empty>
             )}
           </Card>
         </>
@@ -669,6 +757,35 @@ export function CloudPage({
             value={bindLocalGameId}
             options={games.map((gameItem) => ({ value: gameItem.id, label: gameItem.name }))}
             onChange={(value) => setBindLocalGameId(value)}
+          />
+        </label>
+      </Modal>
+
+      <Modal
+        open={isQuickUploadOpen}
+        title={t('cloud.quickUploadLocal')}
+        okText={t('cloud.syncToCloud')}
+        cancelText={t('common.cancel')}
+        confirmLoading={isMutating}
+        okButtonProps={{ disabled: !quickUploadGameId }}
+        destroyOnHidden
+        onOk={handleQuickUpload}
+        onCancel={() => setIsQuickUploadOpen(false)}
+      >
+        <label className="library-field">
+          {t('cloud.selectLocalGame')}
+          <Select
+            size="large"
+            value={quickUploadGameId}
+            options={unboundLocalGames.map((gameItem) => ({
+              value: gameItem.id,
+              disabled: gameItem.rootId === null,
+              label:
+                gameItem.rootId === null
+                  ? `${gameItem.name} · ${t('game.noFolder')}`
+                  : gameItem.name,
+            }))}
+            onChange={(value) => setQuickUploadGameId(value)}
           />
         </label>
       </Modal>

@@ -1,19 +1,21 @@
 import { useState } from 'react'
-import { Button, Card, Dropdown, Empty, Input, Modal, Tag } from 'antd'
+import { Button, Card, Dropdown, Empty, Input, Modal, Select, Tag } from 'antd'
 import {
+  CloudDownloadOutlined,
   CloudServerOutlined,
+  CloudUploadOutlined,
   EditOutlined,
   HistoryOutlined,
   MoreOutlined,
   PictureOutlined,
   PlusOutlined,
   SearchOutlined,
-  SyncOutlined,
 } from '@ant-design/icons'
 import { formatShortDateTime } from '@savedata-sync/shared'
 import type {
   CloudGameBinding,
   CloudServerView,
+  CloudSyncDirection,
   DirectoryReference,
   LibraryGame,
   LibraryPeer,
@@ -64,6 +66,7 @@ export function GameSettingsPage({
   onManageDevices,
   onOpenCloudSync,
   onOpenCloudBackups,
+  onQuickUploadCloud,
   onUnbindCloud,
   onUploadCloudPoster,
   onDownloadCloudPoster,
@@ -90,8 +93,13 @@ export function GameSettingsPage({
   readonly onUnlink: (deviceId: string) => void
   readonly onTransfer: (deviceId: string) => void
   readonly onManageDevices: () => void
-  readonly onOpenCloudSync: (serverConfigId: string, cloudGameId: string) => void
+  readonly onOpenCloudSync: (
+    serverConfigId: string,
+    cloudGameId: string,
+    direction: CloudSyncDirection,
+  ) => void
   readonly onOpenCloudBackups: (serverConfigId: string, cloudGameId: string) => void
+  readonly onQuickUploadCloud: (serverConfigId: string) => void
   readonly onUnbindCloud: (serverConfigId: string) => void
   readonly onUploadCloudPoster: (serverConfigId: string, cloudGameId: string) => void
   readonly onDownloadCloudPoster: (serverConfigId: string, cloudGameId: string) => void
@@ -109,8 +117,22 @@ ${game.name}`
   }
   const [draft, setDraft] = useState<LinkDraft | null>(null)
   const [isLinking, setIsLinking] = useState(false)
+  const [isQuickServerPickerOpen, setIsQuickServerPickerOpen] = useState(false)
+  const [quickServerId, setQuickServerId] = useState<string | null>(null)
   const isLocked = isDisabled || isActive
   const draftPeer = peers.find((peer) => peer.device.id === draft?.deviceId)
+  const unboundServers = cloudServers.filter(
+    (server) =>
+      server.hasToken && !cloudBindings.some((binding) => binding.serverConfigId === server.id),
+  )
+  function openQuickUpload(): void {
+    if (unboundServers.length === 1 && unboundServers[0]) {
+      onQuickUploadCloud(unboundServers[0].id)
+      return
+    }
+    setQuickServerId(unboundServers[0]?.id ?? null)
+    setIsQuickServerPickerOpen(true)
+  }
   function openLink(): void {
     const available = linkPickerDevices(game, peers, 'mobile').filter(
       (item) => item.state === 'available',
@@ -267,9 +289,22 @@ ${game.name}`
         />
         <h3 className="group-title cloud-settings-title">
           {t('cloud.servers')}
-          <Button type="link" size="small" onClick={onManageCloud}>
-            {t('cloud.manageCloud')}
-          </Button>
+          <span className="group-title-end">
+            {unboundServers.length > 0 && localRoot !== null ? (
+              <Button
+                type="link"
+                size="small"
+                icon={<CloudUploadOutlined />}
+                disabled={isLocked}
+                onClick={openQuickUpload}
+              >
+                {t('cloud.syncToCloud')}
+              </Button>
+            ) : null}
+            <Button type="link" size="small" onClick={onManageCloud}>
+              {t('cloud.manageCloud')}
+            </Button>
+          </span>
         </h3>
         <Card className="cloud-settings-card">
           {cloudBindings.length ? (
@@ -300,11 +335,31 @@ ${game.name}`
                       <Button
                         size="small"
                         type="primary"
-                        icon={<SyncOutlined />}
+                        icon={<CloudUploadOutlined />}
                         disabled={isActive || !localRoot || !server?.hasToken}
-                        onClick={() => onOpenCloudSync(binding.serverConfigId, binding.cloudGameId)}
+                        onClick={() =>
+                          onOpenCloudSync(
+                            binding.serverConfigId,
+                            binding.cloudGameId,
+                            'local-to-cloud',
+                          )
+                        }
                       >
-                        {t('cloud.syncAction')}
+                        {t('cloud.syncToCloud')}
+                      </Button>
+                      <Button
+                        size="small"
+                        icon={<CloudDownloadOutlined />}
+                        disabled={isActive || !localRoot || !server?.hasToken}
+                        onClick={() =>
+                          onOpenCloudSync(
+                            binding.serverConfigId,
+                            binding.cloudGameId,
+                            'cloud-to-local',
+                          )
+                        }
+                      >
+                        {t('cloud.syncFromCloud')}
                       </Button>
                       <Button
                         size="small"
@@ -362,10 +417,51 @@ ${game.name}`
               })}
             </div>
           ) : (
-            <Empty description={t('cloud.noBindings')} />
+            <Empty description={t('cloud.noBindings')}>
+              {unboundServers.length > 0 && localRoot !== null ? (
+                <div className="cloud-empty-action">
+                  <Button
+                    type="primary"
+                    icon={<CloudUploadOutlined />}
+                    disabled={isLocked}
+                    onClick={openQuickUpload}
+                  >
+                    {t('cloud.syncToCloud')}
+                  </Button>
+                </div>
+              ) : null}
+            </Empty>
           )}
         </Card>
       </section>
+      <Modal
+        open={isQuickServerPickerOpen}
+        title={t('cloud.syncToCloud')}
+        okText={t('cloud.syncToCloud')}
+        cancelText={t('common.cancel')}
+        okButtonProps={{ disabled: isLocked || !quickServerId }}
+        destroyOnHidden
+        onOk={() => {
+          if (quickServerId) {
+            setIsQuickServerPickerOpen(false)
+            onQuickUploadCloud(quickServerId)
+          }
+        }}
+        onCancel={() => setIsQuickServerPickerOpen(false)}
+      >
+        <label className="library-field">
+          {t('cloud.selectServer')}
+          <Select
+            size="large"
+            value={quickServerId}
+            options={unboundServers.map((server) => ({
+              value: server.id,
+              label: server.name,
+            }))}
+            onChange={(value) => setQuickServerId(value)}
+          />
+        </label>
+      </Modal>
       <Modal
         open={draft !== null}
         title={
