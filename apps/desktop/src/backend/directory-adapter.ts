@@ -8,6 +8,8 @@ import {
   isEntryMetadata,
   isOpaqueId,
   isPortableFileName,
+  isUnsyncedFileName,
+  SYNC_LIMITS,
 } from '@savedata-sync/shared'
 import type {
   DirectoryListing,
@@ -264,6 +266,72 @@ export class DesktopDirectoryAdapter {
       }
       return listing
     })
+  }
+
+  /**
+   * 扫描全部已登记根目录，返回每个根目录内普通文件的最新修改时间（毫秒）。
+   * 跳过符号链接与未同步文件；目录无文件或不可访问时对应值为 null，不影响其余目录。
+   */
+  async readRootsLatestModifiedAt(): Promise<
+    OperationResult<Readonly<Record<string, number | null>>>
+  > {
+    return runDirectoryOperation(async () => {
+      const result: Record<string, number | null> = {}
+      for (const root of this.registry.roots) {
+        result[root.rootId] = await this.scanRootLatestModifiedAt(root)
+      }
+      return result
+    })
+  }
+
+  private async scanRootLatestModifiedAt(root: StoredDirectory): Promise<number | null> {
+    try {
+      this.assertNotPrivate(root.path)
+      const rootStats = await inspectLocalPath(root.path)
+      if (!rootStats.isDirectory() || !hasSameIdentity(rootStats, root.identity)) {
+        return null
+      }
+      let latest: number | null = null
+      let inspectedEntries = 0
+      const queue: Array<{ readonly dirPath: string; readonly depth: number }> = [
+        { dirPath: root.path, depth: 0 },
+      ]
+      while (queue.length > 0 && inspectedEntries < SYNC_LIMITS.maxEntries) {
+        const current = queue.shift()
+        if (!current) {
+          break
+        }
+        const names = await readdir(current.dirPath)
+        for (const name of names) {
+          if (inspectedEntries >= SYNC_LIMITS.maxEntries) {
+            break
+          }
+          if (isUnsyncedFileName(name)) {
+            continue
+          }
+          const childPath = join(current.dirPath, name)
+          const linkStats = await lstat(childPath).catch(() => null)
+          if (!linkStats || (!linkStats.isFile() && !linkStats.isDirectory())) {
+            continue
+          }
+          inspectedEntries += 1
+          if (linkStats.isDirectory()) {
+            if (current.depth + 1 <= SYNC_LIMITS.maxDepth) {
+              queue.push({ dirPath: childPath, depth: current.depth + 1 })
+            }
+          } else {
+            const mtime = Math.floor(Number(linkStats.mtimeMs))
+            if (Number.isSafeInteger(mtime) && mtime >= 0 && (latest === null || mtime > latest)) {
+              latest = mtime
+            }
+          }
+        }
+      }
+      return latest
+    } catch {
+      // 单个目录暂时失效或无权限时返回 null，不能阻塞其余游戏排序与界面加载。
+      return null
+    }
   }
 
   /** 打开条目的只读流，并核对路径与句柄是同一个文件；读取中的流错误由调用方处理。 */

@@ -439,6 +439,8 @@ export const jaJP: Messages = {
   'game.pickGame': 'ゲームを選ぶ',
   'game.namePlaceholder': 'ゲーム名を入力',
   'game.nameRequired': 'ゲーム名を入力してください。',
+  'game.pickFolderAction': 'セーブフォルダーを指定',
+  'game.duplicateName': '同じ名前のゲームが既に存在します。',
   'game.empty': 'ゲームを追加し、この端末の保存先を選んでください',
   'game.pickOne': 'ゲームを選んでください',
   'game.actions': 'ゲームの操作',

@@ -9,6 +9,7 @@ import {
   rename,
   rm,
   symlink,
+  utimes,
   writeFile,
 } from 'node:fs/promises'
 import { createServer } from 'node:net'
@@ -180,4 +181,25 @@ test('条目替换或改为联接后不打开旧引用指向的其他对象', as
     (await adapter.listDirectory(selected.rootId, directory.entryId)).error.code,
     'path-outside-root',
   )
+})
+
+test('readRootsLatestModifiedAt 取嵌套普通文件的最大修改时间，忽略 .nomedia 与空目录', async (t) => {
+  const { root, outside, adapter } = await createFixture(t)
+  await mkdir(join(root, 'nested'))
+  const oldFile = join(root, 'old.sav')
+  const newFile = join(root, 'nested', 'new.sav')
+  const nomedia = join(root, '.nomedia')
+  await writeFile(oldFile, 'old')
+  await writeFile(newFile, 'new')
+  await writeFile(nomedia, '')
+  await utimes(oldFile, 1_700_000_000, 1_700_000_000)
+  await utimes(newFile, 1_700_050_000, 1_700_050_000)
+  await utimes(nomedia, 1_800_000_000, 1_800_000_000)
+
+  const populated = value(await adapter.registerDirectory(root))
+  const emptyRoot = value(await adapter.registerDirectory(outside))
+  const latestMap = value(await adapter.readRootsLatestModifiedAt())
+
+  assert.equal(latestMap[populated.rootId], 1_700_050_000 * 1000)
+  assert.equal(latestMap[emptyRoot.rootId], null)
 })

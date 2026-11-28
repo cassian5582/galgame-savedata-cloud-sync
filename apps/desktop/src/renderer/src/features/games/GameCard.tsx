@@ -1,5 +1,5 @@
 import type { LibraryGame } from '@savedata-sync/shared'
-import { GameCard as SharedGameCard } from '@savedata-sync/shared/ui'
+import { GameCard as SharedGameCard, useT } from '@savedata-sync/shared/ui'
 
 /** 桌面端的游戏卡片；右键打开游戏菜单。 */
 export function GameCard({
@@ -14,6 +14,7 @@ export function GameCard({
   readonly posterUrl: string | null
   readonly onOpenGame: (game: LibraryGame) => void
 }): React.JSX.Element {
+  const t = useT()
   return (
     <div
       className="library-game-card"
@@ -29,6 +30,9 @@ export function GameCard({
         posterUrl={posterUrl}
         onOpen={() => onOpenGame(game)}
       />
+      {game.rootId === null ? (
+        <span className="library-game-card-unassigned">{t('game.noFolder')}</span>
+      ) : null}
     </div>
   )
 }

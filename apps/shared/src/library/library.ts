@@ -6,6 +6,7 @@ import { OperationFailure } from '../result.ts'
 import { isPosterHash, isPosterOrigin } from '../poster/poster-contracts.ts'
 import type { PosterOrigin } from '../poster/poster-contracts.ts'
 import type { MigrationChain } from '../storage/migration.ts'
+import { compareNames } from '../sync/snapshot-compare.ts'
 
 /** 游戏库配置的格式版本。 */
 export const LIBRARY_SCHEMA_VERSION = 3
@@ -357,4 +358,61 @@ export function mergeCatalogLinks(
         : item
     }),
   }
+}
+
+/** 将游戏名规范化为唯一性判重键（去除首尾空白并转小写）。 */
+export function normalizeGameNameKey(name: string): string {
+  return name.trim().toLowerCase()
+}
+
+/** 判断游戏列表中是否存在规范化后同名的游戏。 */
+export function hasDuplicateGameNames(games: readonly Pick<LibraryGame, 'name'>[]): boolean {
+  const seen = new Set<string>()
+  for (const item of games) {
+    const key = normalizeGameNameKey(item.name)
+    if (seen.has(key)) {
+      return true
+    }
+    seen.add(key)
+  }
+  return false
+}
+
+/** 按规范化名称查找已存在的游戏，可排除正在重命名的游戏本身。 */
+export function findGameByName<T extends { readonly id: string; readonly name: string }>(
+  games: readonly T[],
+  name: string,
+  excludeId?: string,
+): T | undefined {
+  const targetKey = normalizeGameNameKey(name)
+  return games.find(
+    (item) => item.id !== excludeId && normalizeGameNameKey(item.name) === targetKey,
+  )
+}
+
+/**
+ * 为游戏库排序：已指定本机目录的游戏排在前面，按最新修改时间降序；未指定目录的游戏排在后面并按名称排序。
+ */
+export function sortGamesForLibrary(
+  games: readonly LibraryGame[],
+  latestModifiedByRootId: Readonly<Record<string, number | null>>,
+): readonly LibraryGame[] {
+  return [...games].sort((left, right) => {
+    const hasLeftRoot = left.rootId !== null
+    const hasRightRoot = right.rootId !== null
+    if (hasLeftRoot !== hasRightRoot) {
+      return hasLeftRoot ? -1 : 1
+    }
+    if (left.rootId !== null && right.rootId !== null) {
+      const leftTime = latestModifiedByRootId[left.rootId] ?? null
+      const rightTime = latestModifiedByRootId[right.rootId] ?? null
+      if (leftTime !== null && rightTime !== null && leftTime !== rightTime) {
+        return rightTime - leftTime
+      }
+      if ((leftTime !== null) !== (rightTime !== null)) {
+        return leftTime !== null ? -1 : 1
+      }
+    }
+    return compareNames(left.name, right.name)
+  })
 }

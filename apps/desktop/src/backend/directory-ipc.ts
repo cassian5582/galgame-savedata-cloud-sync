@@ -71,6 +71,12 @@ export function registerDirectoryIpc(
     }
     return adapter.listDirectory(request.rootId, request.parentId)
   })
+  ipc.handle(DIRECTORY_CHANNELS.latestModified, (...args: unknown[]) => {
+    if (args.length !== 0) {
+      return invalidRequest()
+    }
+    return adapter.readRootsLatestModifiedAt()
+  })
   return () => {
     for (const channel of Object.values(DIRECTORY_CHANNELS)) {
       ipc.removeHandler(channel)

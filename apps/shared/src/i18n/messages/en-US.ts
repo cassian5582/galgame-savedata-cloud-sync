@@ -445,6 +445,8 @@ export const enUS: Messages = {
   'game.pickGame': 'Choose a game',
   'game.namePlaceholder': 'Enter the game name',
   'game.nameRequired': 'Enter a game name.',
+  'game.pickFolderAction': 'Choose save folder',
+  'game.duplicateName': 'A game with the same name already exists.',
   'game.empty': 'Add a game and choose its save folder on this device',
   'game.pickOne': 'Choose a game',
   'game.actions': 'Game actions',

@@ -14,7 +14,13 @@ import {
   ReloadOutlined,
   StopOutlined,
 } from '@ant-design/icons'
-import { formatBytes, formatShortDateTime, toShownError, unwrap } from '@savedata-sync/shared'
+import {
+  findGameByName,
+  formatBytes,
+  formatShortDateTime,
+  toShownError,
+  unwrap,
+} from '@savedata-sync/shared'
 import type { CloudGameSummary, CloudServerView, LibraryGame } from '@savedata-sync/shared'
 import { Notice, useT } from '@savedata-sync/shared/ui'
 import type { CloudSyncJobState, CloudStoreSnapshot } from '../../../../bridge/cloud-bridge.ts'
@@ -36,6 +42,13 @@ export interface CloudPageProps {
   readonly showError: ShowFailure
   /** 刷新云服务器与关联状态。 */
   readonly onRefreshCloud: () => Promise<void>
+  /** 拉取云服务器游戏列表后同步入本机游戏库。 */
+  readonly onRemoteGamesLoaded: (
+    serverConfigId: string,
+    remoteGames: readonly CloudGameSummary[],
+  ) => Promise<void>
+  /** 移除云服务器并清理未指定本地路径的占位游戏。 */
+  readonly onRemoveServer: (server: CloudServerView) => Promise<void>
   /** 打开添加或编辑云服务器弹窗。 */
   readonly onOpenServerDialog: (server: CloudServerView | null) => void
   /** 为已绑定本机游戏开启云同步预览抽屉。 */
@@ -54,6 +67,8 @@ export function CloudPage({
   appMessage,
   showError,
   onRefreshCloud,
+  onRemoteGamesLoaded,
+  onRemoveServer,
   onOpenServerDialog,
   onOpenCloudSync,
   onOpenCloudBackups,
@@ -113,7 +128,9 @@ export function CloudPage({
       .listGames(resolvedServerId)
       .then((result) => {
         if (isCurrent) {
-          setRemoteGames(unwrap(result))
+          const loaded = unwrap(result)
+          setRemoteGames(loaded)
+          void onRemoteGamesLoaded(resolvedServerId, loaded).catch(() => undefined)
         }
       })
       .catch((cause: unknown) => {
@@ -130,7 +147,7 @@ export function CloudPage({
     return () => {
       isCurrent = false
     }
-  }, [resolvedServerId, gamesRequestKey, showError])
+  }, [resolvedServerId, gamesRequestKey, onRemoteGamesLoaded, showError])
 
   const hasRunningJob = jobs.some((job) => job.status === 'running')
   useEffect(() => {
@@ -195,13 +212,12 @@ export function CloudPage({
       cancelText: t('common.cancel'),
       onOk: async () => {
         try {
-          unwrap(await desktopCloud().removeServer(server.id))
+          await onRemoveServer(server)
           appMessage.show({
             type: 'success',
             content: t('cloud.serverDeleted'),
             slot: 'cloud-server',
           })
-          await onRefreshCloud()
         } catch (cause: unknown) {
           showError(toShownError(cause))
         }
@@ -213,9 +229,18 @@ export function CloudPage({
     if (!selectedServer || !newGameName.trim() || isMutating) {
       return
     }
+    const candidateName = newGameName.trim()
+    const duplicate = findGameByName(
+      remoteGames.map((item) => ({ id: item.gameId, name: item.name })),
+      candidateName,
+    )
+    if (duplicate) {
+      showError({ code: null, message: t('game.duplicateName') })
+      return
+    }
     setIsMutating(true)
     desktopCloud()
-      .createGame(selectedServer.id, newGameName.trim())
+      .createGame(selectedServer.id, candidateName)
       .then((result) => {
         unwrap(result)
         setIsCreateOpen(false)
@@ -230,9 +255,19 @@ export function CloudPage({
     if (!selectedServer || !renamingGame || !renameDraft.trim() || isMutating) {
       return
     }
+    const candidateName = renameDraft.trim()
+    const duplicate = findGameByName(
+      remoteGames.map((item) => ({ id: item.gameId, name: item.name })),
+      candidateName,
+      renamingGame.gameId,
+    )
+    if (duplicate) {
+      showError({ code: null, message: t('game.duplicateName') })
+      return
+    }
     setIsMutating(true)
     desktopCloud()
-      .renameGame(selectedServer.id, renamingGame.gameId, renameDraft.trim())
+      .renameGame(selectedServer.id, renamingGame.gameId, candidateName)
       .then((result) => {
         unwrap(result)
         setRenamingGame(null)
@@ -319,11 +354,18 @@ export function CloudPage({
       return
     }
     setIsMutating(true)
-    desktopCloud()
-      .createGame(selectedServer.id, localGame.name)
-      .then(async (result) => {
-        const created = unwrap(result)
-        unwrap(await desktopCloud().bindGame(localGame.id, selectedServer.id, created.gameId))
+    const matchedRemote = findGameByName(
+      remoteGames.map((item) => ({ id: item.gameId, name: item.name })),
+      localGame.name,
+    )
+    const ensureCloudGameId = matchedRemote
+      ? Promise.resolve(matchedRemote.id)
+      : desktopCloud()
+          .createGame(selectedServer.id, localGame.name)
+          .then((result) => unwrap(result).gameId)
+    ensureCloudGameId
+      .then(async (cloudGameId) => {
+        unwrap(await desktopCloud().bindGame(localGame.id, selectedServer.id, cloudGameId))
         setIsQuickUploadOpen(false)
         setQuickUploadGameId(null)
         await onRefreshCloud()
@@ -333,7 +375,7 @@ export function CloudPage({
           gameName: localGame.name,
           serverConfigId: selectedServer.id,
           serverName: selectedServer.name,
-          cloudGameId: created.gameId,
+          cloudGameId,
           initialDirection: 'local-to-cloud',
         })
       })

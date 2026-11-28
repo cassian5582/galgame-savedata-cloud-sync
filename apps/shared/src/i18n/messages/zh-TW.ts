@@ -421,6 +421,8 @@ export const zhTW: Messages = {
   'game.pickGame': '選擇遊戲',
   'game.namePlaceholder': '輸入遊戲名稱',
   'game.nameRequired': '遊戲名稱不能為空。',
+  'game.pickFolderAction': '指定存檔路徑',
+  'game.duplicateName': '已存在同名遊戲，不允許重複新增或重新命名。',
   'game.empty': '新增遊戲並選擇本機存檔目錄',
   'game.pickOne': '請選擇遊戲',
   'game.actions': '遊戲操作',

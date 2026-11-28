@@ -150,6 +150,37 @@ test('云端游戏增删改与封面上传读取删除按约定工作', async (t
   assert.deepEqual(listedAfter.data.value, [])
 })
 
+test('创建或重命名云端游戏不允许忽略大小写与首尾空白后重名', async (t) => {
+  const { baseUrl } = await startTestServer(t)
+  const first = await requestJson(baseUrl, '/api/v1/games', {
+    method: 'POST',
+    body: { name: 'Summer Pockets' },
+  })
+  assert.equal(first.status, 201)
+
+  const duplicateCreate = await requestJson(baseUrl, '/api/v1/games', {
+    method: 'POST',
+    body: { name: '  summer pockets  ' },
+  })
+  assert.equal(duplicateCreate.status, 409)
+  assert.equal(duplicateCreate.data.status, 'error')
+  assert.equal(duplicateCreate.data.error.code, 'name-conflict')
+
+  const second = await requestJson(baseUrl, '/api/v1/games', {
+    method: 'POST',
+    body: { name: 'Clannad' },
+  })
+  assert.equal(second.status, 201)
+
+  const duplicateRename = await requestJson(baseUrl, `/api/v1/games/${second.data.value.gameId}`, {
+    method: 'PATCH',
+    body: { name: 'SUMMER POCKETS' },
+  })
+  assert.equal(duplicateRename.status, 409)
+  assert.equal(duplicateRename.data.status, 'error')
+  assert.equal(duplicateRename.data.error.code, 'name-conflict')
+})
+
 test('事务上传保留原始修改时间并支持增量更新与删除', async (t) => {
   const { baseUrl } = await startTestServer(t)
   const gameRes = await requestJson(baseUrl, '/api/v1/games', {

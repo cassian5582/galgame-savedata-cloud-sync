@@ -35,6 +35,7 @@ import {
   isOpaqueId,
   isPosterHash,
   isUnsyncedFileName,
+  normalizeGameNameKey,
   readSyncBackupManifest,
   syncNameKey,
   syncPathKey,
@@ -499,6 +500,10 @@ export class CloudStorage {
     if (existing.length >= CLOUD_LIMITS.maxGames) {
       throw new CloudServerError('resource-limit', 'Maximum number of cloud games reached.')
     }
+    const targetNameKey = normalizeGameNameKey(name)
+    if (existing.some((item) => normalizeGameNameKey(item.name) === targetNameKey)) {
+      throw new CloudServerError('name-conflict', 'A cloud game with the same name already exists.')
+    }
     const gameId = randomUUID()
     const now = Date.now()
     const meta: GameMetadata = {
@@ -537,6 +542,18 @@ export class CloudStorage {
     }
     return this.locks.runExclusive(this.lockKey(userId, gameId), async () => {
       const meta = await this.requireGameMeta(userId, gameId)
+      const existing = await this.listGames(userId)
+      const targetNameKey = normalizeGameNameKey(name)
+      if (
+        existing.some(
+          (item) => item.gameId !== gameId && normalizeGameNameKey(item.name) === targetNameKey,
+        )
+      ) {
+        throw new CloudServerError(
+          'name-conflict',
+          'A cloud game with the same name already exists.',
+        )
+      }
       const next: GameMetadata = {
         ...meta,
         name: name.trim(),

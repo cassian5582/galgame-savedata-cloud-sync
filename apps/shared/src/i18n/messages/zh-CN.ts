@@ -442,6 +442,8 @@ export const zhCN = {
   'game.pickGame': '选择游戏',
   'game.namePlaceholder': '输入游戏名称',
   'game.nameRequired': '游戏名称不能为空。',
+  'game.pickFolderAction': '指定存档路径',
+  'game.duplicateName': '已存在同名游戏，不允许重复添加或重命名。',
   'game.empty': '添加游戏并选择本机存档目录',
   'game.pickOne': '请选择游戏',
   'game.actions': '游戏操作',

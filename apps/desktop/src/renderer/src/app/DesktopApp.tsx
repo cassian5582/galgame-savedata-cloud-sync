@@ -9,8 +9,11 @@ import {
 } from '@ant-design/icons'
 import {
   emptyLibrary,
+  findGameByName,
   formatConnectionAddress,
   gameTransferBlocker,
+  LIBRARY_LIMITS,
+  sortGamesForLibrary,
   withGameLink,
   withoutGameLink,
   withoutGamePoster,
@@ -157,6 +160,9 @@ export function DesktopApp({
   const [editingCloudServer, setEditingCloudServer] = useState<CloudServerView | null>(null)
   const [cloudSyncTarget, setCloudSyncTarget] = useState<CloudSyncTarget | null>(null)
   const [cloudBackupsTarget, setCloudBackupsTarget] = useState<CloudBackupsTarget | null>(null)
+  const [rootLatestModified, setRootLatestModified] = useState<
+    Readonly<Record<string, number | null>>
+  >({})
   const [importKey, setImportKey] = useState('')
   const [isUpload, setIsUpload] = useState(false)
   const [portDraft, setPortDraft] = useState<number | null | undefined>(undefined)
@@ -193,6 +199,24 @@ export function DesktopApp({
     const cloud = unwrap(await desktopCloud().read())
     setCloudSnapshot(cloud)
   }, [])
+  const refreshRootLatestModified = useCallback((): void => {
+    const api = window.desktopDirectories
+    if (!api) {
+      return
+    }
+    api
+      .latestModified()
+      .then((result) => {
+        if (result.status === 'success') {
+          setRootLatestModified(result.value)
+        }
+      })
+      .catch(() => {
+        /* 读取目录修改时间失败时退回名称排序，不阻塞游戏库显示。 */
+      })
+  }, [])
+  const cloudLibrarySyncQueue = useRef<Promise<void>>(Promise.resolve())
+  const syncedCloudServerIdsRef = useRef<Set<string>>(new Set())
   const refresh = useCallback(async (): Promise<void> => {
     const version = ++generation.current
     const [value, cloudResult] = await Promise.all([
@@ -341,6 +365,115 @@ export function DesktopApp({
       isCurrent = false
     }
   }, [hasLoaded, showError])
+  const rootCount = snapshot?.roots.length ?? 0
+  useEffect(() => {
+    if (hasLoaded && page === 'games') {
+      refreshRootLatestModified()
+    }
+  }, [hasLoaded, page, rootCount, refreshRootLatestModified])
+  const syncCloudGamesToLibrary = useCallback(
+    async (serverConfigId: string, remoteGames: readonly CloudGameSummary[]): Promise<void> => {
+      const task = cloudLibrarySyncQueue.current.then(async () => {
+        const currentSnapshot = snapshotRef.current
+        if (!currentSnapshot) {
+          return
+        }
+        const currentGames = currentSnapshot.config.games
+        const cloud = unwrap(await desktopCloud().read())
+        if (!cloud.servers.some((item) => item.id === serverConfigId)) {
+          return
+        }
+        const nextGames: LibraryGame[] = [...currentGames]
+        const pendingBindings: Array<{
+          readonly localGameId: string
+          readonly cloudGameId: string
+        }> = []
+        let hasAddedGame = false
+
+        for (const remote of remoteGames) {
+          const existingBinding = cloud.bindings.find(
+            (item) => item.serverConfigId === serverConfigId && item.cloudGameId === remote.gameId,
+          )
+          if (
+            existingBinding &&
+            nextGames.some((gameItem) => gameItem.id === existingBinding.localGameId)
+          ) {
+            continue
+          }
+          const matchedLocal = findGameByName(nextGames, remote.name)
+          if (matchedLocal) {
+            const hasOtherBinding = cloud.bindings.some(
+              (item) =>
+                item.serverConfigId === serverConfigId && item.localGameId === matchedLocal.id,
+            )
+            if (!hasOtherBinding) {
+              pendingBindings.push({ localGameId: matchedLocal.id, cloudGameId: remote.gameId })
+            }
+            continue
+          }
+          if (nextGames.length >= LIBRARY_LIMITS.maxGames) {
+            continue
+          }
+          const localGameId = crypto.randomUUID()
+          nextGames.push({
+            id: localGameId,
+            name: remote.name.trim(),
+            rootId: null,
+            links: [],
+          })
+          hasAddedGame = true
+          pendingBindings.push({ localGameId, cloudGameId: remote.gameId })
+        }
+
+        if (hasAddedGame) {
+          await adapter.saveGames(nextGames)
+          await refresh()
+        }
+        for (const binding of pendingBindings) {
+          unwrap(
+            await desktopCloud().bindGame(binding.localGameId, serverConfigId, binding.cloudGameId),
+          )
+        }
+        if (pendingBindings.length > 0) {
+          await refreshCloud()
+        }
+      })
+      cloudLibrarySyncQueue.current = task.catch(() => undefined)
+      await task
+    },
+    [adapter, refresh, refreshCloud],
+  )
+  useEffect(() => {
+    if (!hasLoaded) {
+      return
+    }
+    const readyServers = cloudSnapshot.servers.filter(
+      (server) => server.hasToken && !syncedCloudServerIdsRef.current.has(server.id),
+    )
+    if (readyServers.length === 0) {
+      return
+    }
+    let isCurrent = true
+    ;(async () => {
+      for (const server of readyServers) {
+        if (!isCurrent) {
+          return
+        }
+        syncedCloudServerIdsRef.current.add(server.id)
+        try {
+          const remoteGames = unwrap(await desktopCloud().listGames(server.id))
+          if (isCurrent) {
+            await syncCloudGamesToLibrary(server.id, remoteGames)
+          }
+        } catch {
+          /* 启动阶段静默拉取云端游戏目录失败时不弹出错误，在云同步页可手动刷新。 */
+        }
+      }
+    })().catch(() => undefined)
+    return () => {
+      isCurrent = false
+    }
+  }, [hasLoaded, cloudSnapshot.servers, syncCloudGamesToLibrary])
   function run(work: () => Promise<void>): void {
     if (operating.current) {
       return
@@ -453,6 +586,11 @@ export function DesktopApp({
       showError({ code: null, message: t('game.nameRequired') })
       return
     }
+    const current = snapshotRef.current?.config
+    if (current && findGameByName(current.games, name, game.id)) {
+      showError({ code: null, message: t('game.duplicateName') })
+      return
+    }
     if (name !== game.name) {
       run(() => saveGame({ ...game, name }))
     }
@@ -468,6 +606,7 @@ export function DesktopApp({
       }
       if (result.status === 'selected') {
         await saveGame({ ...game, rootId: result.directory.rootId })
+        refreshRootLatestModified()
       }
     })
   }
@@ -564,6 +703,10 @@ export function DesktopApp({
     const name = newGameName.trim()
     const imported = importedGame
     const importedCloud = importedCloudGame
+    if (findGameByName(config.games, name)) {
+      showError({ code: null, message: t('game.duplicateName') })
+      return
+    }
     run(async () => {
       const id = crypto.randomUUID()
       const remotePosterHash = imported?.game.posterHash ?? null
@@ -587,6 +730,9 @@ export function DesktopApp({
       const current = snapshotRef.current?.config
       if (!current) {
         throw new Error(t('app.notLoaded'))
+      }
+      if (findGameByName(current.games, name)) {
+        throw new OperationFailure('name-conflict', t('game.duplicateName'))
       }
       let item: LibraryGame = imported
         ? {
@@ -849,18 +995,49 @@ export function DesktopApp({
       return
     }
     run(async () => {
-      const created = unwrap(await desktopCloud().createGame(serverConfigId, localGame.name))
-      unwrap(await desktopCloud().bindGame(localGame.id, serverConfigId, created.gameId))
+      const remoteGames = unwrap(await desktopCloud().listGames(serverConfigId))
+      const matched = findGameByName(
+        remoteGames.map((item) => ({ id: item.gameId, name: item.name })),
+        localGame.name,
+      )
+      const cloudGameId = matched
+        ? matched.id
+        : unwrap(await desktopCloud().createGame(serverConfigId, localGame.name)).gameId
+      unwrap(await desktopCloud().bindGame(localGame.id, serverConfigId, cloudGameId))
       await refreshCloud()
       setCloudSyncTarget({
         localGameId: localGame.id,
         gameName: localGame.name,
         serverConfigId,
         serverName: server.name,
-        cloudGameId: created.gameId,
+        cloudGameId,
         initialDirection: 'local-to-cloud',
       })
     })
+  }
+  async function removeCloudServer(server: CloudServerView): Promise<void> {
+    const removedLocalIds = new Set(
+      cloudSnapshot.bindings
+        .filter((item) => item.serverConfigId === server.id)
+        .map((item) => item.localGameId),
+    )
+    const nextCloud = unwrap(await desktopCloud().removeServer(server.id))
+    setCloudSnapshot(nextCloud)
+    syncedCloudServerIdsRef.current.delete(server.id)
+    const currentGames = snapshotRef.current?.config.games ?? []
+    const remainingGames = currentGames.filter(
+      (item) =>
+        !(
+          removedLocalIds.has(item.id) &&
+          item.rootId === null &&
+          item.links.length === 0 &&
+          !nextCloud.bindings.some((binding) => binding.localGameId === item.id)
+        ),
+    )
+    if (remainingGames.length !== currentGames.length) {
+      await adapter.saveGames(remainingGames)
+    }
+    await refresh()
   }
   function startImportCloudGame(serverConfigId: string, remoteGame: CloudGameSummary): void {
     setImportedGame(null)
@@ -920,7 +1097,7 @@ export function DesktopApp({
   } else if (page === 'games') {
     body = (
       <GamesPage
-        games={config.games}
+        games={sortGamesForLibrary(config.games, rootLatestModified)}
         posterUrls={posterUrls}
         online={online}
         task={stripTask}
@@ -950,6 +1127,8 @@ export function DesktopApp({
         appMessage={appMessage}
         showError={showError}
         onRefreshCloud={refreshCloud}
+        onRemoteGamesLoaded={syncCloudGamesToLibrary}
+        onRemoveServer={removeCloudServer}
         onOpenServerDialog={(server) => {
           setEditingCloudServer(server)
           setIsCloudServerOpen(true)
@@ -1205,6 +1384,21 @@ export function DesktopApp({
           onTasks={() => openTasks(game?.id ?? null, gameCopy?.jobId ?? null)}
           onRemove={removeGame}
         />
+        {game && localRoot === null ? (
+          <div className="game-cloud-actions">
+            <Button
+              type="primary"
+              block
+              disabled={isDisabled || isActive}
+              onClick={() => {
+                setIsGameActionDialogOpen(false)
+                chooseDirectory()
+              }}
+            >
+              {t('game.pickFolderAction')}
+            </Button>
+          </div>
+        ) : null}
         {(() => {
           if (!game) {
             return null
@@ -1396,16 +1590,28 @@ export function DesktopApp({
         appMessage={appMessage}
         showError={showError}
         onCancel={() => setIsCloudServerOpen(false)}
-        onSaved={async () => {
+        onSaved={async (saved) => {
           setIsCloudServerOpen(false)
           await refreshCloud()
+          if (saved.hasToken) {
+            syncedCloudServerIdsRef.current.add(saved.id)
+            try {
+              const remoteGames = unwrap(await desktopCloud().listGames(saved.id))
+              await syncCloudGamesToLibrary(saved.id, remoteGames)
+            } catch {
+              /* 新保存服务器网络暂不可用时保留服务器配置，云同步页可手动刷新。 */
+            }
+          }
         }}
       />
       <CloudSyncDrawer
         target={cloudSyncTarget}
         appMessage={appMessage}
         onClose={() => setCloudSyncTarget(null)}
-        onSynced={refreshCloud}
+        onSynced={async () => {
+          await refreshCloud()
+          refreshRootLatestModified()
+        }}
       />
       <CloudBackupsModal
         target={cloudBackupsTarget}
@@ -1414,6 +1620,7 @@ export function DesktopApp({
         onClose={() => setCloudBackupsTarget(null)}
         onChanged={async () => {
           await refreshCloud()
+          refreshRootLatestModified()
         }}
       />
     </>

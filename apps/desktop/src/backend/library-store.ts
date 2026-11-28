@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import {
   changedGameRootIds,
   emptyLibrary,
+  hasDuplicateGameNames,
   isCatalogHello,
   isLibraryConfig,
   isOpaqueId,
@@ -247,6 +248,9 @@ export class DesktopLibrary {
         'invalid-request',
         'The game or device configuration is invalid.',
       )
+    }
+    if (hasDuplicateGameNames(games)) {
+      throw new HttpOperationError('name-conflict', 'A game with the same name already exists.')
     }
     const roots = await this.adapter.listRoots()
     if (roots.status === 'error') {

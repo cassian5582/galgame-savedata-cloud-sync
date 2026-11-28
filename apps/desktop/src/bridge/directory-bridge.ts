@@ -18,6 +18,7 @@ export const DIRECTORY_CHANNELS = {
   choose: 'directories:choose',
   roots: 'directories:roots',
   list: 'directories:list',
+  latestModified: 'directories:latest-modified',
 } as const
 
 /** 本机目录接口：选择、列出和浏览已登记的目录。 */
@@ -31,6 +32,8 @@ export interface DesktopDirectoryApi {
     rootId: string,
     parentId?: string | null,
   ): Promise<OperationResult<DirectoryListing>>
+  /** 读取各已登记根目录内普通文件的最新修改时间（毫秒）；无文件或不可访问时为 null。 */
+  latestModified(): Promise<OperationResult<Readonly<Record<string, number | null>>>>
 }
 
 const BRIDGE_ERROR: OperationError = {
@@ -45,6 +48,21 @@ function isRootList(value: unknown): value is readonly DirectoryReference[] {
   }
   for (const item of value) {
     if (!isDirectoryReference(item)) {
+      return false
+    }
+  }
+  return true
+}
+
+function isLatestModifiedMap(value: unknown): value is Readonly<Record<string, number | null>> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false
+  }
+  for (const [key, item] of Object.entries(value)) {
+    if (!isOpaqueId(key)) {
+      return false
+    }
+    if (item !== null && (typeof item !== 'number' || !Number.isSafeInteger(item) || item < 0)) {
       return false
     }
   }
@@ -93,6 +111,16 @@ export function createDirectoryBridge(
       try {
         const result = await invoke(DIRECTORY_CHANNELS.list, { rootId, parentId })
         return isOperationResult(result, isDirectoryListing)
+          ? result
+          : { status: 'error', error: BRIDGE_ERROR }
+      } catch {
+        return { status: 'error', error: BRIDGE_ERROR }
+      }
+    },
+    async latestModified(): Promise<OperationResult<Readonly<Record<string, number | null>>>> {
+      try {
+        const result = await invoke(DIRECTORY_CHANNELS.latestModified)
+        return isOperationResult(result, isLatestModifiedMap)
           ? result
           : { status: 'error', error: BRIDGE_ERROR }
       } catch {

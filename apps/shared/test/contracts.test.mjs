@@ -3,6 +3,8 @@ import test from 'node:test'
 import {
   HTTP_ERROR_STATUS,
   PROTOCOL_VERSION,
+  findGameByName,
+  hasDuplicateGameNames,
   isDeviceDescriptor,
   isDirectoryListing,
   isDirectorySelectionResult,
@@ -11,6 +13,8 @@ import {
   isOperationResult,
   isPortableFileName,
   isProtocolVersionSupported,
+  normalizeGameNameKey,
+  sortGamesForLibrary,
 } from '../src/index.ts'
 
 const CAPABILITIES = {
@@ -144,4 +148,28 @@ test('错误拒绝未知码，网络失败不伪造 HTTP 响应，任务未知�
   assert.equal(HTTP_ERROR_STATUS['network-failure'], null)
   assert.equal(HTTP_ERROR_STATUS['result-unknown'], 404)
   assert.equal(HTTP_ERROR_STATUS['checksum-mismatch'], 422)
+})
+
+test('游戏名称判重忽略首尾空白与英文大小写，游戏库按路径存在与修改时间排序', () => {
+  assert.equal(normalizeGameNameKey('  Summer Pockets  '), 'summer pockets')
+  const alpha = { id: 'g1', name: 'Clannad', rootId: 'r1', links: [] }
+  const beta = { id: 'g2', name: 'Air', rootId: 'r2', links: [] }
+  const gamma = { id: 'g3', name: 'Kanon', rootId: 'r3', links: [] }
+  const delta = { id: 'g4', name: 'Angel Beats', rootId: null, links: [] }
+  const epsilon = { id: 'g5', name: 'Rewrite', rootId: null, links: [] }
+
+  assert.equal(hasDuplicateGameNames([alpha, beta]), false)
+  assert.equal(hasDuplicateGameNames([alpha, { name: ' clannad ' }]), true)
+  assert.equal(findGameByName([alpha, beta], '  CLANNAD  ')?.id, 'g1')
+  assert.equal(findGameByName([alpha, beta], '  clannad  ', 'g1'), undefined)
+
+  const sorted = sortGamesForLibrary([delta, alpha, gamma, epsilon, beta], {
+    r1: 1_000,
+    r2: 5_000,
+    r3: null,
+  })
+  assert.deepEqual(
+    sorted.map((item) => item.id),
+    ['g2', 'g1', 'g3', 'g4', 'g5'],
+  )
 })
