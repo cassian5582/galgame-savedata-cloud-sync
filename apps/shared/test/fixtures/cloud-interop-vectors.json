@@ -1,0 +1,207 @@
+{
+  "constants": {
+    "cloudProtocolVersion": 1,
+    "maxFiles": 1024,
+    "maxFileBytes": 268435456,
+    "maxTotalFileBytes": 1073741824,
+    "maxNameLength": 128,
+    "maxTokenLength": 512
+  },
+  "gameNames": [
+    { "input": "  CLANNAD  ", "expectedKey": "clannad" },
+    { "input": "\tSummer Pockets RB\n", "expectedKey": "summer pockets rb" },
+    { "input": "サノバウィッチ", "expectedKey": "サノバウィッチ" },
+    { "input": " 白昼梦的青空 ", "expectedKey": "白昼梦的青空" },
+    { "input": "Steins;Gate 0", "expectedKey": "steins;gate 0" }
+  ],
+  "paths": [
+    { "segments": ["slot01.dat"], "isAllowed": true },
+    { "segments": ["sub", "meta.sav"], "isAllowed": true },
+    { "segments": ["save_01", "nested", "data.bin"], "isAllowed": true },
+    { "segments": [], "isAllowed": false },
+    { "segments": ["."], "isAllowed": false },
+    { "segments": [".."], "isAllowed": false },
+    { "segments": [".nomedia"], "isAllowed": false },
+    { "segments": ["sub", ".nomedia"], "isAllowed": false },
+    { "segments": ["CON"], "isAllowed": false },
+    { "segments": ["nul.txt"], "isAllowed": false },
+    { "segments": ["COM1"], "isAllowed": false },
+    { "segments": ["bad "], "isAllowed": false },
+    { "segments": ["bad."], "isAllowed": false },
+    { "segments": ["a/b"], "isAllowed": false },
+    { "segments": ["a\\b"], "isAllowed": false },
+    { "segments": ["bad:name"], "isAllowed": false },
+    { "segments": ["ctrl\u0001char"], "isAllowed": false }
+  ],
+  "syncPlans": [
+    {
+      "name": "upload_keep_extras",
+      "direction": "upload",
+      "shouldDeleteExtras": false,
+      "remoteRevision": 4,
+      "cachedFiles": [
+        {
+          "pathKey": "unchanged.dat",
+          "sizeBytes": 16,
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "localEntries": [
+        {
+          "path": ["unchanged.dat"],
+          "isDirectory": false,
+          "sizeBytes": 16,
+          "modifiedAt": 1700000000000,
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "path": ["slot01.dat"],
+          "isDirectory": false,
+          "sizeBytes": 24,
+          "modifiedAt": 1700000020000,
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        {
+          "path": ["save02.dat"],
+          "isDirectory": false,
+          "sizeBytes": 32,
+          "modifiedAt": 1700000020000,
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        }
+      ],
+      "remoteEntries": [
+        {
+          "path": ["unchanged.dat"],
+          "isDirectory": false,
+          "sizeBytes": 16,
+          "modifiedAt": 1700000000000
+        },
+        {
+          "path": ["slot01.dat"],
+          "isDirectory": false,
+          "sizeBytes": 12,
+          "modifiedAt": 1700000000000
+        },
+        {
+          "path": ["old.dat"],
+          "isDirectory": false,
+          "sizeBytes": 8,
+          "modifiedAt": 1700000000000
+        }
+      ],
+      "expected": {
+        "createDirectories": [],
+        "transferFiles": ["save02.dat", "slot01.dat"],
+        "deleteFiles": []
+      }
+    },
+    {
+      "name": "upload_delete_extras",
+      "direction": "upload",
+      "shouldDeleteExtras": true,
+      "remoteRevision": 4,
+      "cachedFiles": [
+        {
+          "pathKey": "unchanged.dat",
+          "sizeBytes": 16,
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "localEntries": [
+        {
+          "path": ["unchanged.dat"],
+          "isDirectory": false,
+          "sizeBytes": 16,
+          "modifiedAt": 1700000000000,
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "path": ["slot01.dat"],
+          "isDirectory": false,
+          "sizeBytes": 24,
+          "modifiedAt": 1700000020000,
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        },
+        {
+          "path": ["save02.dat"],
+          "isDirectory": false,
+          "sizeBytes": 32,
+          "modifiedAt": 1700000020000,
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        }
+      ],
+      "remoteEntries": [
+        {
+          "path": ["unchanged.dat"],
+          "isDirectory": false,
+          "sizeBytes": 16,
+          "modifiedAt": 1700000000000
+        },
+        {
+          "path": ["slot01.dat"],
+          "isDirectory": false,
+          "sizeBytes": 12,
+          "modifiedAt": 1700000000000
+        },
+        {
+          "path": ["old.dat"],
+          "isDirectory": false,
+          "sizeBytes": 8,
+          "modifiedAt": 1700000000000
+        }
+      ],
+      "expected": {
+        "createDirectories": [],
+        "transferFiles": ["save02.dat", "slot01.dat"],
+        "deleteFiles": ["old.dat"]
+      }
+    },
+    {
+      "name": "download_delete_extras",
+      "direction": "download",
+      "shouldDeleteExtras": true,
+      "remoteRevision": 7,
+      "cachedFiles": [],
+      "localEntries": [
+        {
+          "path": ["slot01.dat"],
+          "isDirectory": false,
+          "sizeBytes": 12,
+          "modifiedAt": 1700000000000,
+          "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        {
+          "path": ["local_only.dat"],
+          "isDirectory": false,
+          "sizeBytes": 10,
+          "modifiedAt": 1700000000000,
+          "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        }
+      ],
+      "remoteEntries": [
+        {
+          "path": ["new"],
+          "isDirectory": true,
+          "modifiedAt": 1700000020000
+        },
+        {
+          "path": ["new", "cfg.bin"],
+          "isDirectory": false,
+          "sizeBytes": 64,
+          "modifiedAt": 1700000020000
+        },
+        {
+          "path": ["slot01.dat"],
+          "isDirectory": false,
+          "sizeBytes": 28,
+          "modifiedAt": 1700000020000
+        }
+      ],
+      "expected": {
+        "createDirectories": ["new"],
+        "transferFiles": ["new/cfg.bin", "slot01.dat"],
+        "deleteFiles": ["local_only.dat"]
+      }
+    }
+  ]
+}

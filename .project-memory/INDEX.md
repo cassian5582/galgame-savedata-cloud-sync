@@ -17,7 +17,6 @@ tags: [索引]
 
 | 工作 | 状态 | 相关记忆文档 | 相关代码或配置 | 已完成 | 下一步 |
 | --- | --- | --- | --- | --- | --- |
-| Switch 大气层原生云同步客户端（`apps/switch/`） | in-review | `decisions/ADR-0009-switch-atmosphere-client.md`、`architecture/switch.md`、`development/module-status.md`、`testing/coverage-gaps.md` | `apps/switch/`、`.github/workflows/switch-build.yml`、`README.md`、`README.en.md`、`docs/development.md` | 架构决策与文档、C++17 核心引擎、平台适配层、状态控制器、SDL2 界面、`devkitA64` Makefile、宿主机三套测试及 `.github/workflows/switch-build.yml` 与使用/构建文档 | 等待审阅并决定是否推送远端运行 CI 编译及真机实测 |
 
 ## 按任务查找
 

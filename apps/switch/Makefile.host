@@ -1,5 +1,7 @@
 CXX ?= clang++
+NODE ?= node
 CXXFLAGS := -std=c++17 -Wall -Wextra -Werror -O2 -Isrc
+CURL_LDFLAGS ?= -lcurl
 
 BUILD_DIR := build-host
 CORE_SRCS := \
@@ -21,10 +23,12 @@ UI_SRCS := \
 CORE_TEST_BIN := $(BUILD_DIR)/core_tests
 PLATFORM_TEST_BIN := $(BUILD_DIR)/platform_tests
 UI_CONTROLLER_TEST_BIN := $(BUILD_DIR)/ui_controller_tests
+INTEROP_TEST_BIN := $(BUILD_DIR)/interop_tests
+E2E_BIN := $(BUILD_DIR)/cloud_live_e2e
 
-.PHONY: all test clean
+.PHONY: all test e2e clean
 
-all: $(CORE_TEST_BIN) $(PLATFORM_TEST_BIN) $(UI_CONTROLLER_TEST_BIN)
+all: $(CORE_TEST_BIN) $(PLATFORM_TEST_BIN) $(UI_CONTROLLER_TEST_BIN) $(INTEROP_TEST_BIN) $(E2E_BIN)
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
@@ -38,10 +42,20 @@ $(PLATFORM_TEST_BIN): $(CORE_SRCS) $(PLATFORM_SRCS) test/platform_tests.cpp | $(
 $(UI_CONTROLLER_TEST_BIN): $(CORE_SRCS) $(PLATFORM_SRCS) $(UI_SRCS) test/ui_controller_tests.cpp | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $(CORE_SRCS) $(PLATFORM_SRCS) $(UI_SRCS) test/ui_controller_tests.cpp -o $(UI_CONTROLLER_TEST_BIN)
 
-test: $(CORE_TEST_BIN) $(PLATFORM_TEST_BIN) $(UI_CONTROLLER_TEST_BIN)
+$(INTEROP_TEST_BIN): $(CORE_SRCS) test/interop_tests.cpp | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(CORE_SRCS) test/interop_tests.cpp -o $(INTEROP_TEST_BIN)
+
+$(E2E_BIN): $(CORE_SRCS) $(PLATFORM_SRCS) $(UI_SRCS) test/cloud_live_e2e.cpp | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) -DSAVEDATA_SYNC_ENABLE_CURL $(CORE_SRCS) $(PLATFORM_SRCS) $(UI_SRCS) test/cloud_live_e2e.cpp $(CURL_LDFLAGS) -o $(E2E_BIN)
+
+test: $(CORE_TEST_BIN) $(PLATFORM_TEST_BIN) $(UI_CONTROLLER_TEST_BIN) $(INTEROP_TEST_BIN)
 	./$(CORE_TEST_BIN)
 	./$(PLATFORM_TEST_BIN)
 	./$(UI_CONTROLLER_TEST_BIN)
+	./$(INTEROP_TEST_BIN) ../shared/test/fixtures/cloud-interop-vectors.json
+
+e2e: $(E2E_BIN)
+	$(NODE) --experimental-strip-types test/run-cloud-e2e.mjs
 
 clean:
 	rm -rf $(BUILD_DIR)
