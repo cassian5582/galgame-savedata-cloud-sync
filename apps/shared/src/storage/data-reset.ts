@@ -6,6 +6,8 @@ export type DataResetItem =
   | 'backup-settings'
   | 'backup-library'
   | 'service-settings'
+  | 'cloud-servers'
+  | 'cloud-secrets'
   | 'preferences'
 
 /** 全部数据项，按提示里的显示顺序排列。 */
@@ -16,6 +18,8 @@ export const DATA_RESET_ITEMS: readonly DataResetItem[] = [
   'backup-settings',
   'backup-library',
   'service-settings',
+  'cloud-servers',
+  'cloud-secrets',
   'preferences',
 ]
 
@@ -31,7 +35,13 @@ export function isDataResetList(value: unknown): value is readonly DataResetItem
 /** 带 schemaVersion 的数据项，可能由更新版本的应用写入。 */
 export type VersionedDataItem = Extract<
   DataResetItem,
-  'device-identity' | 'directories' | 'library' | 'backup-settings' | 'backup-library'
+  | 'device-identity'
+  | 'directories'
+  | 'library'
+  | 'backup-settings'
+  | 'backup-library'
+  | 'cloud-servers'
+  | 'cloud-secrets'
 >
 
 const VERSIONED_DATA_ITEMS: readonly VersionedDataItem[] = [
@@ -40,6 +50,8 @@ const VERSIONED_DATA_ITEMS: readonly VersionedDataItem[] = [
   'library',
   'backup-settings',
   'backup-library',
+  'cloud-servers',
+  'cloud-secrets',
 ]
 
 /** 校验由更新版本写入的数据项列表：每项是带 schemaVersion 的数据项且不重复。 */

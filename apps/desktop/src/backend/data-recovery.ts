@@ -4,8 +4,12 @@ import { basename, dirname, join } from 'node:path'
 import {
   BACKUP_SETTINGS_MIGRATIONS,
   BATCH_LIMITS,
+  CLOUD_SECRETS_MIGRATIONS,
+  CLOUD_SERVERS_MIGRATIONS,
   DATA_RESET_ITEMS,
   LIBRARY_MIGRATIONS,
+  isCloudSecretsConfig,
+  isCloudServersConfig,
   isLibraryConfig,
   isSyncBackupSettings,
   migrateData,
@@ -13,6 +17,7 @@ import {
 } from '@savedata-sync/shared'
 import type { DataResetItem, MigrationChain, VersionedDataItem } from '@savedata-sync/shared'
 import { BACKUP_LOCATION_MIGRATIONS, isBackupLocationConfig } from './backup-location.ts'
+import { CLOUD_SECRETS_MAX_BYTES, CLOUD_SERVERS_MAX_BYTES } from './cloud-store.ts'
 import { DEVICE_IDENTITY_MIGRATIONS, isDeviceIdentity } from './device-identity.ts'
 import { DIRECTORY_REGISTRY_MIGRATIONS, isDirectoryRegistry } from './directory-store.ts'
 
@@ -71,6 +76,16 @@ const RULES: Readonly<Record<DataResetItem, DataRule>> = {
     migrations: BACKUP_LOCATION_MIGRATIONS,
   },
   'service-settings': { maxBytes: 64 * 1024, isValid: isJsonObject, migrations: null },
+  'cloud-servers': {
+    maxBytes: CLOUD_SERVERS_MAX_BYTES,
+    isValid: isCloudServersConfig,
+    migrations: CLOUD_SERVERS_MIGRATIONS,
+  },
+  'cloud-secrets': {
+    maxBytes: CLOUD_SECRETS_MAX_BYTES,
+    isValid: isCloudSecretsConfig,
+    migrations: CLOUD_SECRETS_MIGRATIONS,
+  },
   preferences: { maxBytes: 64 * 1024, isValid: isJsonObject, migrations: null },
 }
 

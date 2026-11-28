@@ -44,6 +44,10 @@ import { registerDataResetIpc } from './data-reset-ipc.ts'
 import { createPosterHttp } from './poster-http.ts'
 import { PosterStore } from './poster-store.ts'
 import { registerPosterIpc } from './poster-ipc.ts'
+import { CloudHttpClient } from './cloud-http-client.ts'
+import { DesktopCloudStore } from './cloud-store.ts'
+import { DesktopCloudSyncEngine } from './cloud-sync-engine.ts'
+import { registerCloudIpc } from './cloud-ipc.ts'
 import { LOCAL_PLATFORM } from './local-platform.ts'
 
 /** 后端需要宿主提供的平台能力。 */
@@ -169,6 +173,8 @@ export async function startBackend(options: BackendOptions): Promise<DesktopBack
       'backup-settings': join(dataDirectory, 'backup-settings.json'),
       'backup-library': join(dataDirectory, BACKUP_LOCATION_FILE),
       'service-settings': join(dataDirectory, 'service-settings.json'),
+      'cloud-servers': join(dataDirectory, 'cloud-servers.json'),
+      'cloud-secrets': join(dataDirectory, 'cloud-secrets.json'),
       preferences: join(configDirectory, 'preferences.json'),
     } as const
     // 读不懂的文件先改名留在原处，下面各模块按文件不存在处理，用默认值启动。
@@ -222,6 +228,13 @@ export async function startBackend(options: BackendOptions): Promise<DesktopBack
     stage = 'service-settings'
     const portSettings = new ServicePortSettings(files['service-settings'])
     await portSettings.load()
+    stage = 'cloud'
+    const cloudStore = new DesktopCloudStore(files['cloud-servers'], files['cloud-secrets'])
+    await cloudStore.load()
+    await cloudStore.pruneRemovedGames(
+      new Set(library.snapshot().config.games.map((game) => game.id)),
+    )
+    const cloudHttpClient = new CloudHttpClient()
     stage = 'services'
     const httpService = new DesktopHttpService(adapter, {
       scanSource: adapter,
@@ -252,6 +265,15 @@ export async function startBackend(options: BackendOptions): Promise<DesktopBack
       deviceId: adapter.deviceId,
     })
     dialer.attachSync(dialerSync)
+    const cloudEngine = new DesktopCloudSyncEngine({
+      store: cloudStore,
+      client: cloudHttpClient,
+      library,
+      adapter,
+      writer: syncWriter,
+      posters,
+      cacheDirectory,
+    })
 
     const router = new ChannelRouter()
     const chooseDirectory = (): Promise<string | null> =>
@@ -264,6 +286,7 @@ export async function startBackend(options: BackendOptions): Promise<DesktopBack
       ),
     )
     registerSyncIpc(router, httpService, dialerSync, restores, interruptedWrites)
+    registerCloudIpc(router, cloudStore, cloudEngine)
     registerBackupIpc(
       router,
       backups,
@@ -276,7 +299,8 @@ export async function startBackend(options: BackendOptions): Promise<DesktopBack
         httpService.hasRunningNetworkWork() ||
         dialerSync.hasRunningWork() ||
         restores.hasRunningWork() ||
-        manualBackups.hasRunningWork(),
+        manualBackups.hasRunningWork() ||
+        cloudEngine.hasRunningWork(),
     )
     registerLibraryIpc(router, library, httpService)
     registerDialerIpc(router, dialer)
@@ -308,6 +332,7 @@ export async function startBackend(options: BackendOptions): Promise<DesktopBack
       }
       await restores.stop()
       await manualBackups.stop()
+      await cloudEngine.stop()
       await syncWriter.stop()
       // 目标任务释放成功后再关闭备份，清理失败时保留存储供重试。
       await backups.stop()

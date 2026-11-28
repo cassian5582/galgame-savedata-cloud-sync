@@ -17,7 +17,7 @@ tags: [索引]
 
 | 工作 | 状态 | 相关记忆文档 | 相关代码或配置 | 已完成 | 下一步 |
 | --- | --- | --- | --- | --- | --- |
-| 自托管云服务器存档同步（一期：服务端与桌面端） | active | `decisions/ADR-0008-cloud-sync-server.md`、`architecture/cloud-sync.md`、`requirements/product.md`、`development/work-packages.md` | `apps/shared/`、`apps/cloud-server/`、`apps/desktop/` | 需求基线、ADR-0008 与云同步接口设计文档；共享包云同步协议模型与校验；自托管云同步服务端与 Docker 配置 | 实施桌面端云同步后端与安全桥 |
+| 自托管云服务器存档同步（一期：服务端与桌面端） | active | `decisions/ADR-0008-cloud-sync-server.md`、`architecture/cloud-sync.md`、`requirements/product.md`、`development/work-packages.md` | `apps/shared/`、`apps/cloud-server/`、`apps/desktop/` | 需求基线、ADR-0008 与云同步接口设计文档；共享包云同步协议模型与校验；自托管云同步服务端与 Docker 配置；桌面端云同步后端、数据恢复与安全桥 | 实现桌面端云同步界面并完成全仓检查与联调验收 |
 
 ## 按任务查找
 

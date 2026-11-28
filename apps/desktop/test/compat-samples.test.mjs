@@ -9,6 +9,10 @@ import {
   BACKUP_MANIFEST_SCHEMA_VERSION,
   BACKUP_SETTINGS_MIGRATIONS,
   BACKUP_SETTINGS_SCHEMA_VERSION,
+  CLOUD_SECRETS_MIGRATIONS,
+  CLOUD_SECRETS_SCHEMA_VERSION,
+  CLOUD_SERVERS_MIGRATIONS,
+  CLOUD_SERVERS_SCHEMA_VERSION,
   DATA_RESET_ITEMS,
   LIBRARY_MIGRATIONS,
   LIBRARY_SCHEMA_VERSION,
@@ -21,6 +25,12 @@ import {
   readBackupLocation,
   saveBackupLocation,
 } from '../src/backend/backup-location.ts'
+import {
+  loadCloudSecretsConfig,
+  loadCloudServersConfig,
+  saveCloudSecretsConfig,
+  saveCloudServersConfig,
+} from '../src/backend/cloud-store.ts'
 import { createDesktopBackupStore } from '../src/backend/backup-store.ts'
 import { NewerDataError, setAsideUnreadableData } from '../src/backend/data-recovery.ts'
 import {
@@ -140,6 +150,30 @@ const ITEMS = [
       return location
     },
     write: (path, location) => saveBackupLocation(path, location),
+  },
+  {
+    item: 'cloud-servers',
+    directory: 'desktop/cloud-servers',
+    version: CLOUD_SERVERS_SCHEMA_VERSION,
+    migrations: CLOUD_SERVERS_MIGRATIONS,
+    read: async (path) => {
+      const config = await loadCloudServersConfig(path)
+      assert.ok(config)
+      return config
+    },
+    write: (path, config) => saveCloudServersConfig(path, config),
+  },
+  {
+    item: 'cloud-secrets',
+    directory: 'desktop/cloud-secrets',
+    version: CLOUD_SECRETS_SCHEMA_VERSION,
+    migrations: CLOUD_SECRETS_MIGRATIONS,
+    read: async (path) => {
+      const config = await loadCloudSecretsConfig(path)
+      assert.ok(config)
+      return config
+    },
+    write: (path, config) => saveCloudSecretsConfig(path, config),
   },
 ]
 

@@ -76,6 +76,7 @@ tags: [代码地图]
 | `apps/desktop/src/backend/sync-scanner.ts`、HTTP sync 路由、service bridge/IPC | 桌面端本次递归扫描（只列目录，取大小和修改日期）及会话内查询/取消 | 单扫描，最多保留 32 份结果，有条目、深度、JSON 和期限预算；只读源；取消或停止要等流关闭；结果不持久化 |
 | `apps/desktop/src/backend/sync-writer.ts`、`sync-target-files.ts`、`target-operation.ts`、`publication-errors.ts`、`interrupted-writes.ts`、`test/sync-writer.test.mjs`；directory-adapter、启动 | 确认计划的目标目录创建、同卷候选替换和本机恢复；接收远端内容时等内容收齐再写入；复制和恢复共用 `TargetOperation` 互斥 | 写入前备份目标目录全部文件，内容收齐后重新核对目标，逐项报告实际结果，首次失败停止；同路径对象替换产生新 ID；原生流和候选不跨桥 |
 | `apps/desktop/src/backend/restore-registry.ts`、`sync-ipc.ts`、`src/bridge/sync-bridge.ts` | 进程内异步恢复、有限复制与恢复桥、同次原生计划/结果核对 | 普通准备不占目标名额，确认后借用并保留至清理成功；任务和结果可在页面刷新后查询；不接收路径或字节；电脑发起的方法转给 `remote-sync-requests.ts` |
+| `apps/desktop/src/backend/cloud-store.ts`、`cloud-http-client.ts`、`cloud-sync-engine.ts`、`cloud-ipc.ts`、`src/bridge/cloud-bridge.ts`、`test/cloud-sync.test.mjs` | 自托管云服务器与凭据存储、REST 客户端、双向云同步与云备份恢复引擎、安全桥与双机回环测试 | `cloud-secrets.json` 以 `0600` 权限单独存放，令牌原文不跨安全桥返回渲染层；下载与云备份恢复先落缓存并校验 `x-cloud-sha256`，再经 `DesktopSyncWriter` 与 `TargetOperation` 互斥写入 |
 | `apps/desktop/src/renderer/src/features/backup`、`features/transfer/SyncCopyDetails.tsx`、`use-sync-details.ts`、`platform/sync-adapter.ts` | 备份开关/列表、恢复预览与确认、复制计划/实际结果、普通本机重扫 | 复用原生计划和结果；发送完成和移动端实际写入是两个状态；切页只停止轮询，不取消原生任务 |
 | `apps/desktop/test/` | 桌面端目录、归档、HTTP、扫描、备份与写入的最小长期回归；接口见 [桌面端平台层](../architecture/desktop.md) | 测试只用合成数据；真实目录只读验证，机器路径不提交 |
 

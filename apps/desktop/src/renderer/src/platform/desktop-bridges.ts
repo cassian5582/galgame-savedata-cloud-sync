@@ -1,5 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { createBackupBridge } from '../../../bridge/backup-bridge.ts'
+import { createCloudBridge } from '../../../bridge/cloud-bridge.ts'
 import { createDataResetBridge } from '../../../bridge/data-reset-bridge.ts'
 import { createDialerBridge } from '../../../bridge/dialer-bridge.ts'
 import { createDirectoryBridge } from '../../../bridge/directory-bridge.ts'
@@ -28,5 +29,6 @@ export function installDesktopBridges(): void {
     desktopPreferences: { value: createPreferencesBridge(callBackend) },
     desktopDataReset: { value: createDataResetBridge(callBackend) },
     desktopPoster: { value: createPosterBridge(callBackend) },
+    desktopCloud: { value: createCloudBridge(callBackend) },
   })
 }

@@ -7,6 +7,7 @@ import type { DesktopSyncApi } from '../../bridge/sync-bridge'
 import type { DesktopPreferencesApi } from '../../bridge/preferences-bridge'
 import type { DesktopDataResetApi } from '../../bridge/data-reset-bridge'
 import type { DesktopPosterApi } from '../../bridge/poster-bridge'
+import type { DesktopCloudApi } from '../../bridge/cloud-bridge'
 
 declare global {
   interface Window {
@@ -19,5 +20,6 @@ declare global {
     readonly desktopPreferences?: DesktopPreferencesApi
     readonly desktopDataReset?: DesktopDataResetApi
     readonly desktopPoster?: DesktopPosterApi
+    readonly desktopCloud?: DesktopCloudApi
   }
 }
