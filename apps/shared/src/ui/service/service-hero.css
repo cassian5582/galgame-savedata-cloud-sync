@@ -1,0 +1,397 @@
+/*
+ * 本机服务卡片、主开关和连接二维码，只引用 --ss-* 设计变量。
+ * 排版分三种：
+ *   地址旁放得下二维码时：信息 | 二维码 | 开关；
+ *   放不下时（ServiceHero 量出实际宽度后加 is-qr-folded）：信息 | 开关，二维码收进地址旁的按钮；
+ *   卡片 520px 以下：标题和运行信息在左、开关在右，地址单独占一整行，不会被开关压住。
+ * 二维码收起或地址单独占一行后还放不下地址时，ServiceHero 在地址行上设 --ss-address-scale 按比例缩小地址。
+ * 紧凑排版（is-compact）在这三档之上缩小开关和边距，二维码总是收进按钮，见文件末尾。
+ */
+
+.ss-service-hero {
+  /* 开关身后的光晕比开关大出的宽度；ServiceHero 判断能不能放下二维码时也用它。 */
+  --ss-service-glow: 18px;
+  container-type: inline-size;
+  border-radius: var(--ss-r-lg);
+  background: var(--ss-raised);
+  box-shadow: var(--ss-shadow);
+  overflow: hidden;
+  color: var(--ss-fg);
+  font-family: var(--ss-font);
+}
+.ss-service-body {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 26px 30px;
+}
+
+/* 文字始终画在开关光晕上面。 */
+.ss-service-info,
+.ss-service-head,
+.ss-service-address,
+.ss-service-port,
+.ss-service-meta {
+  position: relative;
+  z-index: 2;
+}
+.ss-service-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+/* 标题和状态胶囊：一行放不下时胶囊换到标题下面，不伸到开关底下。 */
+.ss-service-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.ss-service-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ss-service-title > .anticon {
+  font-size: 18px;
+}
+
+/* 状态胶囊：圆点颜色加文字。开关本身不放文字，状态的文字说明在这里。 */
+.ss-service-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 12px;
+  border-radius: var(--ss-r-pill);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--ss-group);
+  color: var(--ss-muted);
+}
+.ss-service-pill::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ss-service-pill.is-running {
+  background: color-mix(in srgb, var(--ss-ok) 18%, transparent);
+  color: var(--ss-ok);
+}
+.ss-service-pill.is-starting,
+.ss-service-pill.is-stopping {
+  background: var(--ss-accent-soft);
+  color: var(--ss-accent);
+}
+
+.ss-service-address {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-size: calc(clamp(20px, 4.2cqi, 36px) * var(--ss-address-scale, 1));
+  font-weight: 700;
+  line-height: 1.15;
+  /* 换成读取中或读不到地址的小字时保持地址行高度，卡片内容不上下跳动。 */
+  min-height: 1.15em;
+  font-variant-numeric: tabular-nums;
+}
+.ss-service-address > .ss-copyable {
+  margin-right: 6px;
+}
+.ss-service-no-address {
+  margin-right: 6px;
+  color: var(--ss-muted);
+  font-size: 15px;
+  font-weight: 600;
+}
+.ss-service-port {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+}
+.ss-service-icon-button {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ss-r-sm);
+  background: transparent;
+  color: var(--ss-muted);
+  font-size: 18px;
+}
+
+.ss-service-meta {
+  display: flex;
+  gap: 32px;
+  margin: 0;
+  white-space: nowrap;
+}
+.ss-service-meta > div {
+  min-width: 0;
+}
+.ss-service-meta dt {
+  color: var(--ss-muted);
+  font-size: 12px;
+}
+.ss-service-meta dd {
+  margin: 2px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ss-service-meta dd.is-warn {
+  color: var(--ss-warn);
+}
+
+.ss-service-qr {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+}
+
+/*
+ * 二维码四周留出约 2 个模块宽的空白，扫码时和卡片底色分开。底色用卡片色 group、模块用正文色 fg：
+ * 浅色主题白底深色码；深色主题深底浅色码，是反色二维码，扫码端的识别库要能读反色。
+ */
+.ss-connection-qr {
+  display: inline-block;
+  padding: 8px;
+  border-radius: var(--ss-r-sm);
+  background: var(--ss-group);
+  color: var(--ss-fg);
+  line-height: 0;
+}
+
+/* 读取地址时占住二维码的位置：132 + 2 × 8 留白。 */
+.ss-connection-qr-placeholder {
+  display: grid;
+  place-items: center;
+  width: 148px;
+  height: 148px;
+  border-radius: var(--ss-r-sm);
+  background: var(--ss-group);
+  color: var(--ss-muted);
+  font-size: 24px;
+}
+
+/* 开关和它身后的光晕。光晕只比开关大一圈，不伸到文字区域里。 */
+.ss-service-toggle-slot {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+.ss-service-toggle-slot::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--ss-service-glow));
+  border-radius: 50%;
+  background: var(--ss-group);
+  transition: background 0.3s;
+}
+.ss-service-hero.is-running .ss-service-toggle-slot::before,
+.ss-service-hero.is-starting .ss-service-toggle-slot::before {
+  background: var(--ss-accent-soft);
+}
+
+/* 主开关：只有图标，140px 的波浪圆。 */
+.ss-service-toggle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 140px;
+  height: 140px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+.ss-service-toggle:active:not(:disabled) {
+  transform: scale(0.95);
+}
+.ss-service-toggle:disabled {
+  cursor: not-allowed;
+}
+.ss-service-toggle.is-starting:disabled,
+.ss-service-toggle.is-stopping:disabled {
+  cursor: progress;
+}
+.ss-service-toggle:focus-visible {
+  outline: 3px solid var(--ss-accent);
+  outline-offset: 4px;
+  border-radius: 50%;
+}
+.ss-service-toggle-shape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transition: filter 0.3s;
+}
+.ss-service-toggle-fill {
+  fill: var(--ss-raised);
+  stroke: var(--ss-line);
+  stroke-width: 1.5;
+  transition:
+    fill 0.3s,
+    stroke 0.3s;
+}
+.ss-service-toggle.is-running .ss-service-toggle-fill,
+.ss-service-toggle.is-stopping .ss-service-toggle-fill {
+  fill: var(--ss-accent);
+  stroke: var(--ss-accent);
+}
+
+/*
+ * 按下遮罩用同一条波浪路径画，形状和旋转都跟着开关。
+ * 移动端给所有按钮铺一层方形遮罩（mobile.css 的 ::before），盖在波浪圆上会露出方角，这里关掉那层。
+ * 移动端靠 press-feedback 加的 is-pressed，电脑靠 :active。
+ */
+.ss-service-toggle.ss-service-toggle::before {
+  content: none;
+}
+.ss-service-toggle-press {
+  fill: var(--ss-fg);
+  opacity: 0;
+  transition: opacity 0.35s cubic-bezier(0.25, 0.6, 0.3, 1);
+}
+.ss-service-toggle.is-pressed .ss-service-toggle-press,
+.ss-service-toggle:active:not(:disabled) .ss-service-toggle-press {
+  opacity: 0.1;
+  transition-duration: 0.2s;
+}
+.ss-service-toggle.is-running .ss-service-toggle-shape {
+  filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--ss-accent) 40%, transparent));
+}
+.ss-service-toggle.is-running .ss-service-toggle-shape,
+.ss-service-toggle.is-starting .ss-service-toggle-shape,
+.ss-service-toggle.is-stopping .ss-service-toggle-shape {
+  animation: ss-service-spin 24s linear infinite;
+}
+.ss-service-toggle.is-starting .ss-service-toggle-shape,
+.ss-service-toggle.is-stopping .ss-service-toggle-shape {
+  animation-duration: 2.4s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ss-service-toggle .ss-service-toggle-shape {
+    animation: none;
+  }
+}
+@keyframes ss-service-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ss-service-toggle-icon {
+  position: relative;
+  color: var(--ss-accent);
+  font-size: 52px;
+  line-height: 1;
+}
+.ss-service-toggle.is-running .ss-service-toggle-icon,
+.ss-service-toggle.is-stopping .ss-service-toggle-icon {
+  color: var(--ss-accent-fg);
+}
+
+/* 二维码按钮只在卡片放不下二维码时出现。 */
+.ss-service-hero .ss-service-qr-button {
+  display: none;
+}
+
+/* 收起的二维码只隐藏、不占位置，ServiceHero 仍要量它的宽度来判断能不能展开。 */
+.ss-service-hero.is-qr-folded .ss-service-qr {
+  position: absolute;
+  visibility: hidden;
+}
+.ss-service-hero.is-qr-folded .ss-service-qr-button {
+  display: grid;
+}
+
+@container (max-width: 519px) {
+  .ss-service-qr {
+    display: none;
+  }
+  .ss-service-hero .ss-service-qr-button {
+    display: grid;
+  }
+  .ss-service-body {
+    /* ServiceHero 据此知道地址单独占一行。 */
+    --ss-service-stacked: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'head toggle'
+      'meta toggle'
+      'address address';
+    column-gap: 16px;
+    row-gap: 14px;
+    padding: 22px 24px;
+  }
+  .ss-service-info {
+    display: contents;
+  }
+  .ss-service-head {
+    grid-area: head;
+    align-self: end;
+  }
+  .ss-service-meta {
+    grid-area: meta;
+    align-self: start;
+    flex-wrap: wrap;
+    gap: 12px 20px;
+  }
+  .ss-service-address {
+    grid-area: address;
+    font-size: calc(30px * var(--ss-address-scale, 1));
+  }
+  /* 停止时没有运行信息，端口放在标题下面、开关左边，卡片只剩开关那么高。 */
+  .ss-service-port {
+    grid-area: meta;
+    align-self: start;
+    min-height: 0;
+    flex-wrap: wrap;
+  }
+  .ss-service-toggle-slot {
+    grid-area: toggle;
+    margin: 6px 6px 0 0;
+  }
+}
+
+/*
+ * 紧凑排版：卡片圆角和下方列表卡片一致，开关 88px。
+ * 开关连光晕约 112px，360px 宽的手机上左边还剩约 185px，四种语言的标题加最长的状态胶囊都放得下一行。
+ * 选择器比按宽度切换的档位多一层，任何宽度下都优先。
+ */
+.ss-service-hero.is-compact {
+  --ss-service-glow: 12px;
+  border-radius: var(--ss-r-md);
+}
+.ss-service-hero.is-compact .ss-service-body {
+  padding: 18px 18px 18px 20px;
+}
+.ss-service-hero.is-compact .ss-service-qr-button {
+  display: grid;
+}
+.ss-service-hero.is-compact .ss-service-toggle {
+  width: 88px;
+  height: 88px;
+}
+.ss-service-hero.is-compact .ss-service-toggle-icon {
+  font-size: 34px;
+}

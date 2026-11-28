@@ -1,0 +1,646 @@
+body {
+  margin: 0;
+}
+* {
+  box-sizing: border-box;
+}
+/*
+ * 自定义的按钮、可点的行和卡片按 antd 文字按钮的交互：悬停和按下时叠一层文字色遮罩，
+ * 不透明度取 antd 的 colorBgTextHover、colorBgTextActive，渐变取 motionDurationMid、motionEaseInOut。
+ */
+:root {
+  --library-hover-opacity: 0.06;
+  --library-active-opacity: 0.15;
+}
+:root[data-theme='dark'] {
+  --library-hover-opacity: 0.12;
+  --library-active-opacity: 0.18;
+}
+.ss-pressable::before,
+.ss-game-cover::before {
+  transition: opacity 0.2s cubic-bezier(0.645, 0.045, 0.355, 1);
+}
+.ss-pressable:not(:disabled):hover::before,
+.ss-game-card:hover .ss-game-cover::before {
+  opacity: var(--library-hover-opacity);
+}
+.ss-pressable:not(:disabled):active::before,
+.ss-game-card:active .ss-game-cover::before {
+  opacity: var(--library-active-opacity);
+}
+.library-app {
+  height: 100dvh;
+  min-height: 520px;
+  display: flex;
+  color: var(--ss-fg);
+  background: var(--ss-page-bg);
+  font-family: var(--ss-font);
+}
+.library-dark {
+  color: var(--ss-fg);
+  background: var(--ss-page-bg);
+}
+.library-sidebar {
+  width: 200px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--ss-side);
+  padding: 26px 12px;
+  border-right: 1px solid var(--ss-line);
+}
+.library-dark .library-sidebar {
+  background: var(--ss-side);
+  border-color: var(--ss-line);
+}
+.library-brand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 18px;
+  font-weight: 600;
+  padding: 0 12px 36px;
+  white-space: normal;
+}
+.library-brand span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.library-brand img {
+  flex-shrink: 0;
+  object-fit: contain;
+}
+.library-sidebar .ant-menu {
+  background: transparent;
+}
+.library-sidebar small {
+  margin-top: auto;
+  color: var(--ss-muted);
+  padding: 20px 12px 0;
+}
+.library-surface {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.library-header {
+  padding: 22px 30px 18px;
+  flex-shrink: 0;
+}
+.library-header h1 {
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.3;
+  margin: 0;
+}
+.library-header p {
+  color: var(--ss-muted);
+  font-size: 12.5px;
+  margin: 3px 0 0;
+}
+.library-main {
+  --main-inline: 30px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--main-inline) 28px;
+}
+/* 铺满型页面：正文不整体滚动，由页面内部的区域各自滚动，底栏贴住窗口底边 */
+.library-main.is-fill {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 20px;
+}
+.library-main.is-fill > .library-stack {
+  flex: 1;
+  min-height: 0;
+}
+.library-main > .ant-alert {
+  margin-bottom: 16px;
+}
+/* 纯文字提示可能折行，图标贴首行；带操作按钮的提示条保持 antd 默认的整行居中。 */
+.library-app .ant-alert:not(:has(> .ant-alert-actions)) {
+  align-items: flex-start;
+}
+.library-app
+  .ant-alert:not(.ant-alert-with-description, :has(> .ant-alert-actions))
+  > .ant-alert-icon {
+  margin-top: 4px;
+}
+.library-stack {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+.library-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.library-connection-status {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+/* 游戏页连接状态前的圆点，和移动端游戏页一致：绿色是已连接，灰色是没有连接。 */
+.library-status-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ss-faint);
+}
+.library-status-dot.is-online {
+  background: var(--ss-ok);
+}
+.library-section-heading h2 {
+  margin: 8px 0;
+  font-size: 17px;
+}
+/* 已保存的设备：一张列表卡片，每行一台设备，右侧是断开和管理。 */
+.library-device-list .ant-card-body {
+  padding-block: 4px;
+}
+/*
+ * 设备列表用普通行，不用 antd Listy：设备不会多到需要虚拟化。
+ * 行本身不能点，只有行内的按钮能点，所以行不加悬停反馈。
+ */
+.library-device-row {
+  width: 100%;
+  padding-block: 12px;
+}
+.library-device-row + .library-device-row {
+  border-top: 1px solid var(--ss-line);
+}
+/* 设备图标只靠颜色表示状态：蓝色是在线（附近搜到或已连接），灰色是离线，右下角的绿点是已连接。 */
+.library-device-icon {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--ss-r-sm);
+  background: var(--ss-accent-soft);
+  color: var(--ss-accent);
+  font-size: 20px;
+}
+/* 离线用灰底：设备列表卡片本身是 group 色（浅色主题为白色），图标底色不能用同一个变量。 */
+.library-device-icon.is-offline {
+  background: var(--ss-raised);
+  color: var(--ss-muted);
+}
+/* 绿点外圈用列表卡片的底色描边，和图标的蓝底分开。 */
+.library-device-icon.is-connected::after {
+  content: '';
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--ss-group);
+  border-radius: 50%;
+  background: var(--ss-ok);
+}
+.library-device-info {
+  flex: 1;
+  min-width: 0;
+}
+.library-device-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.library-device-caption {
+  color: var(--ss-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+/* 服务停止时的端口设置：放不下一行时输入框和随机按钮一起换到下一行，标签本身不断开。 */
+.library-port {
+  font-size: 16px;
+}
+.library-port-label {
+  white-space: nowrap;
+}
+.library-qr-address {
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.library-game-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 160px));
+  gap: 14px;
+}
+.library-game-card {
+  min-width: 0;
+}
+.library-full {
+  width: 100%;
+}
+.library-field {
+  display: block;
+  font-size: 13px;
+  color: var(--ss-muted);
+}
+.library-field > .ant-input,
+.library-field > .ant-select {
+  margin-top: 8px;
+}
+.library-task-actions {
+  margin: 16px 0;
+}
+.library-file-result {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--ss-line);
+  padding: 12px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 800px) {
+  .library-sidebar {
+    width: 160px;
+  }
+  .library-desktop .library-main {
+    --main-inline: 20px;
+  }
+  .library-desktop .library-header {
+    padding-inline: 20px;
+  }
+}
+
+.library-add-game-directory.ant-btn {
+  min-height: 56px;
+}
+.library-add-game-directory > span:not(.anticon) {
+  flex: 1;
+  min-width: 0;
+  text-box: normal;
+}
+.library-add-game-directory strong,
+.library-add-game-directory small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.library-add-game-directory strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+.library-add-game-directory small {
+  margin-top: 3px;
+  color: var(--ss-muted);
+}
+.library-add-game-directory > .anticon {
+  flex-shrink: 0;
+}
+
+.library-add-game-name {
+  margin-top: 16px;
+}
+/* 设置页：居中单栏，分组标题放在容器外；同一行里标签在左、控件在右。 */
+.settings-column {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+  max-width: 620px;
+  margin-inline: auto;
+}
+.settings-section > h2 {
+  margin: 0 0 8px;
+  padding-inline: 6px;
+  color: var(--ss-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.settings-form {
+  overflow: hidden;
+  padding-inline: 18px;
+  border-radius: var(--ss-r-md);
+  background: var(--ss-group);
+}
+.settings-form .ant-form-item {
+  margin: 0;
+  padding-block: 7px;
+}
+.settings-form .ant-form-item + .ant-form-item {
+  border-top: 1px solid var(--ss-line);
+}
+.settings-form .ant-form-item-row {
+  flex-wrap: nowrap;
+  align-items: center;
+  column-gap: 20px;
+}
+.settings-form .ant-form-item-label {
+  min-width: 0;
+  padding: 0;
+}
+.settings-form .ant-form-item-label > label {
+  height: auto;
+  min-height: 32px;
+  line-height: 1.5;
+  white-space: normal;
+}
+.settings-form .ant-form-item-control {
+  min-width: 0;
+  max-width: 56%;
+}
+.settings-form .ant-form-item-control-input-content {
+  display: flex;
+  justify-content: flex-end;
+}
+/* 备份库位置放在备份设置下面，单独成组。 */
+.backup-library-row {
+  margin-top: 12px;
+}
+.backup-library-row .ss-list-row {
+  padding-inline: 18px 18px;
+}
+.backup-library-row .ss-list-link:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.settings-form .settings-select {
+  width: 200px;
+  max-width: 100%;
+}
+.settings-select-popup {
+  min-width: 180px;
+  max-width: calc(100vw - 40px);
+  border: 1px solid var(--ss-line);
+}
+.settings-select-popup .ant-select-item-option-content {
+  white-space: normal;
+}
+.library-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.library-header-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.library-header .library-back {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  font-size: 18px;
+}
+.library-header-actions {
+  display: flex;
+  gap: 4px;
+}
+.library-header-actions .ant-btn {
+  font-size: 18px;
+}
+.transfer-page {
+  /* 悬浮按钮的高度加上与列底的间距，文件列末尾留出同样的空白 */
+  --ss-pane-end-space: 64px;
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+/* 唯一的下一步操作，悬浮在文件列右下角 */
+.transfer-next.ant-btn {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2;
+  box-shadow: var(--ss-shadow);
+}
+/* 计划抽屉底部只有开始按钮，靠右，不加分隔线 */
+.ant-drawer .ant-drawer-footer.transfer-drawer-footer {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 0;
+}
+.transfer-drawer-game {
+  color: var(--ss-muted);
+  font-size: 13px;
+}
+.transfer-peer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.transfer-peer-list .ant-btn {
+  justify-content: space-between;
+}
+.transfer-peer-list small {
+  opacity: 0.7;
+}
+/* 传输详情：居中的窄栏（原型 620px） */
+.task-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 620px;
+  margin: 0 auto;
+}
+/* 详情唯一的操作：贴住窗口底边悬浮在右侧，滚到最后时回到内容下方 */
+.task-float {
+  position: sticky;
+  bottom: 20px;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+.task-float > .ant-btn {
+  box-shadow: var(--ss-shadow);
+  pointer-events: auto;
+}
+.task-history {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.task-history h2 {
+  margin: 8px 0 0;
+  color: var(--ss-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.task-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--ss-line);
+  border-radius: var(--ss-r-sm);
+  background: var(--ss-group);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.task-history-row.is-current {
+  border-color: var(--ss-accent);
+}
+.task-history-row small {
+  display: block;
+  color: var(--ss-muted);
+  font-size: 12px;
+}
+
+/* 游戏设置：左栏名称与目录，右栏关联设备 */
+.settings-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  align-items: start;
+  gap: 24px;
+}
+.name-edit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ss-muted);
+}
+.name-edit .ant-input {
+  padding-left: 0;
+  font-size: 22px;
+  font-weight: 650;
+}
+.group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+  margin: 0 0 6px;
+  padding: 0 4px;
+  color: var(--ss-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.group-title small {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+.group-title-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 在线搜索封面：顶部来源和关键词，NextMoe 作品标题行，下方固定高度的结果区 */
+.poster-search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.poster-search-bar .ant-input-search {
+  flex: 1;
+  min-width: 240px;
+}
+.poster-work-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.poster-work-title {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.poster-work-heading small {
+  flex: none;
+  color: var(--ss-faint);
+}
+/* 固定高度：切换来源和加载中时弹层不跳动。负边距留出卡片焦点框的位置。 */
+.poster-search-body {
+  height: min(60vh, 560px);
+  margin-inline: -4px;
+  padding: 4px;
+  overflow-y: auto;
+}
+
+/* 备份与恢复：顶部操作行、手动备份进度条，下方左侧时间线、右侧所选备份或恢复预览 */
+.backup-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.backup-manual-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--ss-line);
+  border-radius: var(--ss-r-md);
+  background: var(--ss-group);
+}
+.backup-manual-body {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: var(--ss-fg);
+  font-size: 13px;
+}
+.backup-columns {
+  display: grid;
+  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+/* 左栏定宽，窗口变窄时全由右栏让出宽度；放不下详情头部就改成上下排列。 */
+@media (max-width: 920px) {
+  .backup-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.backup-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+/* 第一行时间在左、操作在右，第二行说明占满整行。 */
+.backup-detail-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+}
+.backup-detail-head h2 {
+  margin: 0;
+  font-size: 18px;
+  white-space: nowrap;
+}
+.backup-detail-actions {
+  display: flex;
+  gap: 8px;
+}
+.backup-detail-head p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--ss-muted);
+  font-size: 12.5px;
+}

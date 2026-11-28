@@ -1,0 +1,1168 @@
+@import 'antd-mobile/es/global/global.css';
+
+/* antd-mobile 的主题变量全部取自共用设计变量（--ss-*），这里不写颜色、圆角和字体的字面值。 */
+:root,
+:root[data-prefers-color-scheme='dark'] {
+  font-family: var(--ss-font);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --adm-font-family: var(--ss-font);
+  --adm-color-primary: var(--ss-accent);
+  --adm-color-success: var(--ss-ok);
+  --adm-color-warning: var(--ss-warn);
+  --adm-color-danger: var(--ss-danger);
+  --adm-color-wathet: var(--ss-accent-soft);
+  --adm-color-text: var(--ss-fg);
+  --adm-color-text-secondary: var(--ss-muted);
+  --adm-color-weak: var(--ss-muted);
+  --adm-color-light: var(--ss-faint);
+  --adm-color-border: var(--ss-line);
+  --adm-color-background: var(--ss-group);
+  --adm-color-box: var(--ss-group);
+  --adm-radius-s: var(--ss-r-xs);
+  --adm-radius-m: var(--ss-r-sm);
+  --adm-radius-l: var(--ss-r-md);
+  --adm-font-size-main: 14px;
+  --mobile-control-height: 36px;
+  --mobile-primary-height: 40px;
+  --mobile-button-height: 45px;
+  --mobile-primary-button-height: 50px;
+  --mobile-icon-target: 36px;
+  --mobile-row-height: 44px;
+}
+
+/* 深色页面是纯黑，组件背景跟随页面。 */
+:root[data-prefers-color-scheme='dark'] {
+  --adm-color-background: var(--ss-bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  width: 100%;
+  min-width: 280px;
+  height: 100%;
+  margin: 0;
+}
+html,
+body {
+  background: var(--ss-bg);
+  color: var(--ss-fg);
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+  color: inherit;
+}
+button:disabled {
+  cursor: default;
+}
+button:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--adm-color-primary);
+  outline-offset: 3px;
+}
+/* 卡片列表与其他卡片同色；深色下页面是纯黑，卡片要比它亮一级才看得出边界。 */
+.adm-list-card {
+  --adm-color-background: var(--ss-group);
+}
+.adm-list-card .adm-list-body {
+  border-radius: var(--ss-r-md);
+}
+.settings-choice-popup .ant-dropdown-menu {
+  border: 1px solid var(--ss-line);
+  border-radius: var(--ss-r-md);
+}
+.settings-choice-popup .ant-dropdown-menu-title-content {
+  white-space: normal;
+}
+.settings-choice-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.settings-choice-value > .anticon {
+  flex: none;
+  font-size: 12px;
+}
+/*
+ * 所有按钮和可点的行按下时渐变出一层 10% 的文字色遮罩，松开后稍慢褪去（参考 Miuix 的按下反馈），
+ * 浅色下变暗、深色下变亮；选择行的菜单打开期间保持遮罩。is-pressed 由 app/press-feedback 加减，
+ * 这里不用 :active，轻点时它一闪而过。antd 按钮的 ::before 另有用途（任务条用它扩大点击范围），
+ * 所以遮罩放在 ::after；antd-mobile 按钮的 ::before 本身就是按下遮罩，沿用它的位置和圆角。
+ */
+:where(button, .adm-action-sheet-button-item) {
+  position: relative;
+}
+:is(
+  a.adm-list-item,
+  .adm-action-sheet-button-item,
+  .ant-dropdown-menu-item,
+  button:not(.adm-button, .ant-btn, .ss-pressable)
+)::before,
+.ant-btn::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+}
+/* antd 按钮的遮罩盖住 1px 边框。 */
+.ant-btn::after {
+  inset: calc(var(--ant-btn-border-width) * -1);
+}
+:is(
+  a.adm-list-item,
+  .adm-action-sheet-button-item,
+  .ant-dropdown-menu-item,
+  button:not(.ant-btn)
+)::before,
+.ant-btn::after,
+.ss-game-cover::before {
+  border-color: var(--ss-fg);
+  background: var(--ss-fg);
+  transition: opacity 0.35s cubic-bezier(0.25, 0.6, 0.3, 1);
+}
+:is(
+    a.adm-list-item,
+    .adm-action-sheet-button-item,
+    .ant-dropdown-menu-item,
+    button:not(.ant-btn)
+  ).is-pressed::before,
+a.adm-list-item.is-held::before,
+.ant-btn.is-pressed::after,
+.ss-game-card.is-pressed .ss-game-cover::before {
+  opacity: 0.1;
+  transition-duration: 0.2s;
+}
+/* 游戏卡片的遮罩只盖封面，整张卡片是文字按钮，圆角和封面不一致。 */
+.ss-game-card.ant-btn::after {
+  content: none;
+}
+/* 任务条的按钮铺满整条，遮罩跟着任务条的圆角。 */
+.ss-task-strip .ss-task-strip-link::after {
+  inset: 0;
+  border-radius: var(--ss-r-md);
+}
+/* 组件库自带的按下底色和悬停色都不用：触屏点过后悬停色会一直留着。 */
+a.adm-list-item:active:not(.adm-list-item-disabled),
+.adm-action-sheet-button-item:active:not(.adm-action-sheet-button-item-disabled) {
+  background-color: var(--adm-color-background);
+}
+.ant-dropdown .ant-dropdown-menu-item:not(.ant-dropdown-menu-item-selected):is(:hover, :active) {
+  background-color: transparent;
+}
+.ant-btn.ant-btn.ant-btn {
+  --ant-btn-bg-color-hover: var(--ant-btn-bg-color);
+  --ant-btn-bg-color-active: var(--ant-btn-bg-color);
+  --ant-btn-text-color-hover: var(--ant-btn-text-color);
+  --ant-btn-text-color-active: var(--ant-btn-text-color);
+  --ant-btn-border-color-hover: var(--ant-btn-border-color);
+  --ant-btn-border-color-active: var(--ant-btn-border-color);
+}
+/* Stepper 的加减按钮保持 antd-mobile 自己的尺寸，不套用这里的按钮规则。 */
+button:not(.adm-stepper > *),
+summary,
+.adm-button:not(.adm-stepper > *),
+.adm-radio,
+.adm-checkbox,
+.adm-switch {
+  min-width: var(--mobile-icon-target);
+  min-height: var(--mobile-control-height);
+}
+.adm-button:not(.adm-stepper > *) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: auto;
+  min-height: var(--mobile-button-height);
+  padding: 6px 16px;
+  font-size: 14px;
+  line-height: 1.4;
+  /* 按钮文字不换行；放不下时改短文字或调整按钮，而不是让它折行 */
+  white-space: nowrap;
+  --border-radius: var(--ss-r-pill);
+}
+.adm-button-block {
+  display: flex;
+  width: 100%;
+  min-height: var(--mobile-primary-button-height);
+  padding-block: 8px;
+}
+.adm-button > span {
+  min-width: 0;
+}
+.adm-button-fill-none:not(.adm-stepper > *) {
+  padding: 6px;
+}
+/* Stepper 和 SearchBar 的内嵌 Input 保留组件原生外观，不套用普通输入框的边框和尺寸：
+   SearchBar 自己画外框，内嵌 Input 再加边框和底色会在框里套一层框，放大镜落在里层框外面。 */
+.adm-input:not(.adm-stepper *, .adm-search-bar *) {
+  padding: 0 10px;
+  min-height: var(--mobile-primary-height);
+  width: 100%;
+  border: 1px solid var(--ss-line);
+  border-radius: var(--ss-r-sm);
+  background: var(--ss-raised);
+  --font-size: 14px;
+}
+.adm-input-element:not(.adm-stepper *, .adm-search-bar *) {
+  min-height: 38px;
+  color: var(--ss-fg);
+}
+.adm-input-element:focus,
+.adm-input-element:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+/* SearchBar 默认用 --adm-color-fill-content 填底，它经 --adm-color-box 映射到 --ss-group，和弹层同色看不出框；
+   改成透明底加描边，圆角和高度同普通输入框。 */
+.adm-search-bar {
+  --height: var(--mobile-primary-height);
+  --padding-left: 12px;
+  --background: transparent;
+  --border-radius: var(--ss-r-sm);
+}
+.adm-search-bar .adm-search-bar-input-box {
+  border-color: var(--ss-line);
+}
+.adm-search-bar-active .adm-search-bar-input-box {
+  background: transparent;
+}
+.adm-input-clear:not(.adm-search-bar *) {
+  width: 36px;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.adm-radio,
+.adm-checkbox {
+  align-items: center;
+  --icon-size: 18px;
+  --font-size: 14px;
+}
+.adm-radio-content,
+.adm-checkbox-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.adm-radio-icon,
+.adm-checkbox-icon {
+  flex-shrink: 0;
+}
+.adm-switch {
+  --height: 24px;
+  --width: 40px;
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 0;
+}
+.adm-switch-checkbox {
+  position: relative;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 18px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+h2 {
+  font-size: 16px;
+  line-height: 1.45;
+}
+p {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+small {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.mobile-app {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: var(--ss-page-bg);
+}
+/* 状态栏自己的背景：盖住画到它下面的主导航和平移中的页面，层级低于弹层遮罩，弹层打开时一起压暗。 */
+.mobile-app::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 700;
+  height: env(safe-area-inset-top);
+  /* 亮色页面背景是渐变：按整页尺寸铺开，和下方的页面背景连成一片。 */
+  background: var(--ss-page-bg) top left / 100% 100dvh no-repeat;
+}
+/* 页面铺满屏幕、画到系统栏下面，弹层遮罩才盖得到系统栏；贴边的内容各自避开系统栏和挖孔。 */
+.app-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+/* 切页时平移的旧页面克隆，和新页面占同样的位置。 */
+.page-slide-outgoing {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.app-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+  min-height: calc(52px + env(safe-area-inset-top));
+  border-bottom: 1px solid var(--ss-line);
+  flex-shrink: 0;
+}
+.app-heading > div {
+  flex: 1;
+  min-width: 0;
+}
+.app-heading p {
+  color: var(--ss-muted);
+  font-size: 12px;
+  line-height: 1.25;
+  margin-top: 2px;
+}
+.app-heading .adm-button {
+  width: var(--mobile-icon-target);
+  min-height: var(--mobile-icon-target);
+  padding: 0;
+  line-height: 1;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+.app-wordmark {
+  margin-left: auto;
+  color: var(--ss-muted);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.games-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.app-main {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
+  min-height: 0;
+}
+/* 有悬浮主按钮的页面：正文末尾留出按钮的高度，最后的内容可以滚到按钮上方 */
+.app-main.app-main-with-action {
+  padding-bottom: calc(var(--mobile-primary-button-height) + 28px + env(safe-area-inset-bottom));
+}
+/* 铺满型页面：正文不整体滚动，两列文件各自滚动；按钮盖住列底，由列末空白让出位置 */
+.app-main.app-main-fill {
+  --ss-pane-end-space: calc(var(--mobile-primary-button-height) + 16px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+}
+.app-main-fill > .page-stack {
+  flex: 1;
+  min-height: 0;
+}
+.transfer-fill {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.transfer-fill[hidden] {
+  display: none;
+}
+.app-main.app-main-with-nav {
+  padding-bottom: calc(100px + env(safe-area-inset-bottom));
+}
+/* 页面唯一的主操作：右下角悬浮的胶囊按钮，没有底栏 */
+.floating-action.adm-button:not(.adm-stepper > *) {
+  position: fixed;
+  right: calc(16px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 500;
+  min-height: var(--mobile-primary-button-height);
+  padding: 0 22px;
+  box-shadow: var(--ss-shadow);
+}
+.floating-action > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.page-stack {
+  flex: 1;
+  min-height: 0;
+}
+.transfer-fill {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.transfer-fill[hidden] {
+  display: none;
+}
+.app-main.app-main-with-nav {
+  padding-bottom: calc(100px + env(safe-area-inset-bottom));
+}
+.bottom-action {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 500;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom))
+    calc(12px + env(safe-area-inset-left));
+  border-top: 1px solid var(--ss-line);
+  background: var(--ss-chrome);
+  backdrop-filter: blur(16px);
+}
+.bottom-action-note {
+  color: var(--ss-muted);
+  font-size: 12px;
+  text-align: center;
+}
+/* 传输存档的状态栏：说明靠左，取消按钮靠右 */
+.transfer-status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  text-align: left;
+}
+.transfer-status-row > .adm-button {
+  flex: none;
+}
+.bottom-action .adm-button > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.page-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.panel {
+  padding: 12px;
+  border: 1px solid var(--ss-line);
+  border-radius: var(--ss-r-md);
+  background: var(--ss-group);
+  min-width: 0;
+}
+.panel > h2 {
+  margin-bottom: 10px;
+}
+.panel p + p {
+  margin-top: 6px;
+}
+.main-nav {
+  position: absolute;
+  left: 50%;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  z-index: 600;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: max-content;
+  max-width: calc(100% - 32px);
+  gap: 4px;
+  padding: 6px;
+  background: var(--ss-group);
+  border: 1px solid var(--ss-line);
+  border-radius: var(--ss-r-pill);
+  box-shadow: var(--ss-shadow);
+}
+.main-nav button {
+  border: 0;
+  background: transparent;
+  color: var(--ss-muted);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  min-width: 74px;
+  min-height: 50px;
+  padding-inline: 12px;
+  border-radius: var(--ss-r-pill);
+  font-size: 12px;
+}
+.main-nav .anticon {
+  font-size: 22px;
+}
+.main-nav .active {
+  background: var(--ss-accent-soft);
+  color: var(--adm-color-primary);
+  font-weight: 600;
+}
+.library-transfer-action {
+  padding: 12px 16px;
+  border-top: 1px solid var(--ss-line);
+  background: var(--ss-group);
+  flex-shrink: 0;
+}
+.library-transfer-action .adm-button {
+  min-height: 52px;
+}
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+}
+.action-row.equal {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* 只有一个按钮时占满整行，不留半行空白。 */
+.action-row.equal > :only-child {
+  grid-column: 1 / -1;
+}
+.action-row > .adm-button {
+  min-width: var(--mobile-icon-target);
+}
+.connection-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ss-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ss-faint);
+  flex-shrink: 0;
+}
+.status-dot.online {
+  background: var(--ss-ok);
+}
+.game-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 10px;
+}
+.game-card {
+  min-width: 0;
+  -webkit-touch-callout: none;
+}
+.empty-state {
+  min-height: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--ss-muted);
+  padding: 16px 12px;
+  text-align: center;
+}
+.empty-state > .anticon {
+  font-size: 32px;
+  opacity: 0.6;
+}
+.panel .empty-state {
+  min-height: 100px;
+}
+/* 扫码页：取景画面由原生层放在透明的 WebView 下面，相机打开后页面让出背景，标题栏保持不透明。 */
+html.camera-live,
+html.camera-live body,
+html.camera-live .mobile-app {
+  background: transparent;
+}
+html.camera-live .app-heading {
+  background: var(--ss-page-bg) top left / 100% 100dvh no-repeat;
+}
+.app-main:has(.scan-view) {
+  padding: 0;
+}
+.app-main:has(.scan-view) .page-stack {
+  height: 100%;
+}
+.scan-view {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+}
+.scan-frame {
+  --scan-corner: linear-gradient(var(--ss-accent-fg), var(--ss-accent-fg));
+  position: relative;
+  width: 240px;
+  height: 240px;
+  background:
+    var(--scan-corner) top left / 32px 3px no-repeat,
+    var(--scan-corner) top left / 3px 32px no-repeat,
+    var(--scan-corner) top right / 32px 3px no-repeat,
+    var(--scan-corner) top right / 3px 32px no-repeat,
+    var(--scan-corner) bottom left / 32px 3px no-repeat,
+    var(--scan-corner) bottom left / 3px 32px no-repeat,
+    var(--scan-corner) bottom right / 32px 3px no-repeat,
+    var(--scan-corner) bottom right / 3px 32px no-repeat;
+}
+.scan-line {
+  position: absolute;
+  right: 14px;
+  left: 14px;
+  height: 2px;
+  background: var(--ss-accent);
+  box-shadow: 0 0 10px var(--ss-accent);
+  animation: scan-line 2.2s ease-in-out infinite alternate;
+}
+@keyframes scan-line {
+  from {
+    top: 14px;
+  }
+  to {
+    top: 224px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scan-line {
+    top: 50%;
+    animation: none;
+  }
+}
+/* 取景画面的明暗不确定，提示文字放在底板上才读得清。 */
+.scan-hint {
+  padding: 6px 14px;
+  border-radius: var(--ss-r-pill);
+  background: var(--ss-chrome);
+  color: var(--ss-fg);
+  font-size: 14px;
+}
+.scan-fallback {
+  display: flex;
+  gap: 8px;
+}
+/* 设备页的两组列表：已保存的设备、附近的设备。 */
+.device-list {
+  margin: 0;
+}
+.device-service {
+  margin-bottom: 12px;
+}
+/* 服务停止时的端口设置：标签、端口号和换随机端口的图标按钮排成一行，窄屏也放得下。 */
+.device-port {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.device-port-random {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ss-r-sm);
+  background: transparent;
+  color: var(--ss-muted);
+  font-size: 18px;
+}
+.device-port-random:disabled {
+  opacity: 0.4;
+}
+/* 二维码弹层：二维码和地址居中排列。 */
+.device-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+}
+/* 长按打开管理，不弹系统的长按菜单。 */
+.device-saved {
+  -webkit-touch-callout: none;
+}
+/* 设备图标只靠颜色表示状态：蓝色是在线（附近搜到或已连接），灰色是离线，右下角的绿点是已连接。 */
+.device-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--ss-r-sm);
+  background: var(--ss-accent-soft);
+  color: var(--ss-accent);
+  font-size: 20px;
+}
+/* 离线用灰底：列表卡片本身是 group 色（浅色主题为白色），图标底色不能用同一个变量。 */
+.device-icon.is-offline {
+  background: var(--ss-raised);
+  color: var(--ss-muted);
+}
+/* 绿点外圈用列表卡片的底色描边，和图标的蓝底分开。 */
+.device-icon.is-connected::after {
+  content: '';
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--ss-group);
+  border-radius: 50%;
+  background: var(--ss-ok);
+}
+/* SpinLoading 的 svg 默认是行内元素，按基线排在行框里，图标比自己的方框偏下，和旁边的文字对不齐。 */
+.adm-spin-loading-svg {
+  display: block;
+}
+/* 用块级 flex：inline-flex 按文字基线排在行框里，会把描述行撑高约 2px，让这一行比其他行高。 */
+.device-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.device-warn {
+  color: var(--ss-warn);
+}
+.device-muted {
+  color: var(--ss-muted);
+}
+/* 已有连接时的连接按钮：看起来和禁用一样，但点了会提示先断开。 */
+.adm-button.device-connect-blocked {
+  opacity: 0.4;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+/* 游戏设置：标题位置就地编辑游戏名 */
+.name-edit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px;
+  color: var(--ss-muted);
+}
+.name-edit .adm-input {
+  flex: 1;
+  border: 0;
+  background: transparent;
+}
+.name-edit .adm-input-element {
+  color: var(--ss-fg);
+  font-size: 22px;
+  font-weight: 650;
+}
+.group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  margin: 0 0 6px;
+  padding: 0 4px;
+  color: var(--ss-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.group-title small {
+  color: var(--ss-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+.group-title .adm-button {
+  min-height: 32px;
+  padding: 0 4px;
+  font-weight: 600;
+}
+/*
+ * antd-mobile 的 Popup 在动画停稳前给弹层主体内联 pointer-events: none，升起末段减速很慢时也点不到。
+ * 打开时（外层带 is-open）改为可点；收起时保持不可点，避免收起中的菜单项被再次点中。
+ */
+.adm-popup.is-open > .adm-popup-body {
+  pointer-events: auto !important;
+}
+/* 悬浮在底部、四周留边的弹层。 */
+.adm-popup-body.add-game-dialog {
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  width: auto;
+  border-radius: var(--ss-r-lg);
+}
+.add-game-dialog {
+  padding: 18px 14px 12px;
+  background: var(--ss-group);
+  color: var(--ss-fg);
+  /* 弹层离底部有间距，矮屏幕上 88% 的高度可能顶到状态栏。 */
+  max-height: min(
+    88dvh,
+    calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px)
+  );
+  overflow-y: auto;
+}
+.add-game-dialog h2 {
+  margin-bottom: 14px;
+  font-size: 18px;
+  text-align: center;
+}
+.add-game-directory {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 56px;
+  gap: 10px;
+  padding: 12px;
+  border: 0;
+  border-radius: var(--ss-r-md);
+  background: var(--ss-raised);
+  text-align: left;
+}
+.add-game-directory > .anticon {
+  flex-shrink: 0;
+  font-size: 20px;
+}
+.add-game-directory > span:not(.anticon) {
+  flex: 1;
+  min-width: 0;
+}
+.add-game-directory strong,
+.add-game-directory small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.add-game-directory strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+.add-game-directory small {
+  margin-top: 3px;
+  color: var(--ss-muted);
+}
+.add-game-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.add-game-name {
+  margin-top: 12px;
+}
+.choice-field {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.choice-field legend {
+  padding: 0 0 6px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.choice-row {
+  display: flex;
+  min-height: var(--mobile-row-height);
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--ss-line);
+}
+.choice-row:last-child {
+  border-bottom: 0;
+}
+.muted {
+  color: var(--ss-muted);
+}
+.notice {
+  padding: 10px;
+  border-radius: var(--ss-r-sm);
+  background: var(--ss-accent-soft);
+  color: var(--ss-fg);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.notice-error {
+  border: 1px solid var(--ss-danger);
+  margin-bottom: 12px;
+}
+.notice-error p {
+  margin-bottom: 8px;
+}
+.notice-warning {
+  border: 1px solid var(--ss-warn);
+  margin-top: 14px;
+}
+.date-notice {
+  margin-bottom: 12px;
+}
+
+.mobile-sheet {
+  border-radius: var(--ss-r-lg) var(--ss-r-lg) 0 0;
+  background: var(--ss-group);
+  color: var(--ss-fg);
+  max-height: min(88dvh, 900px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 14px max(16px, env(safe-area-inset-bottom));
+}
+.sheet-handle {
+  height: 3px;
+  width: 32px;
+  border-radius: var(--ss-r-pill);
+  background: var(--ss-line);
+  margin: 0 auto 8px;
+}
+.sheet-heading {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.sheet-heading h2 {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  font-size: 18px;
+}
+.sheet-heading .adm-button {
+  flex-shrink: 0;
+  min-height: var(--mobile-icon-target);
+}
+.sheet-content {
+  padding-bottom: 4px;
+}
+
+/* 在线搜索封面：关键词、来源，NextMoe 作品标题行，下方固定高度的结果区。 */
+.poster-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* 来源标签没有内容面板，空的内容区不占位置。 */
+.poster-sheet .adm-tabs {
+  --title-font-size: 15px;
+}
+.poster-sheet .adm-tabs-content {
+  display: none;
+}
+.poster-work-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.poster-work-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.poster-work-heading small {
+  flex: none;
+  color: var(--ss-faint);
+}
+/* 固定高度：切换来源和加载中时弹层不跳动。负边距留出卡片焦点框的位置。 */
+.poster-sheet-body {
+  height: 56dvh;
+  margin-inline: -4px;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.confirmation-text {
+  margin-bottom: 14px;
+}
+ul.confirmation-text {
+  margin-top: 0;
+  padding-left: 20px;
+}
+.pane-error {
+  color: var(--ss-danger);
+  font-size: 14px;
+  padding: 12px 4px;
+}
+.task-state {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: var(--ss-r-sm);
+  background: var(--ss-accent-soft);
+  margin-bottom: 10px;
+}
+.panel .adm-progress-bar {
+  margin: 12px 0;
+}
+.panel .action-row {
+  margin-top: 10px;
+}
+.file-result {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ss-line);
+  overflow-wrap: anywhere;
+}
+.file-result span {
+  color: var(--ss-muted);
+}
+
+/*
+ * 大屏布局。手机锁竖屏，宽度到不了 600px；最短边不小于 600dp 的设备横竖屏都能到；
+ * 平板分屏变窄时回到窄屏布局。600dp 的设备横屏时除去系统栏高度不到 600px，故不判断高度。
+ */
+@media (min-width: 600px) {
+  /* 主导航是左上角的胶囊，盖在平移的页面上方。 */
+  .main-nav {
+    top: calc(12px + env(safe-area-inset-top));
+    bottom: auto;
+    left: calc(12px + env(safe-area-inset-left));
+    transform: none;
+    display: flex;
+    flex-direction: column;
+    width: 64px;
+    max-width: none;
+    gap: 0;
+    /* 6px + 2px按钮margin补偿 */
+    padding-block: 8px;
+  }
+  /* 为防止间距显得过大，使导航栏按钮之间部分重叠。 */
+  .main-nav button {
+    width: 100%;
+    min-width: 0;
+    min-height: 64px;
+    padding-inline: 4px;
+    margin-block: -2px;
+  }
+  /*
+   * 标题栏和正文用左右内边距限制内容宽度并让出胶囊的位置，滚动范围和分隔线仍是整个页面宽度。
+   * 页面的宽度始终等于屏幕宽度，平移时两页才接得上。
+   */
+  .app-page {
+    --mobile-nav-space: 0px;
+    --mobile-content-width: 760px;
+    --mobile-content-inset: max(
+      16px,
+      calc((100% - var(--mobile-nav-space) - var(--mobile-content-width)) / 2)
+    );
+  }
+  .app-page:has(+ .main-nav),
+  .page-slide-outgoing:has(~ .main-nav),
+  .page-slide-outgoing:has(> .main-nav) {
+    --mobile-nav-space: 88px;
+  }
+  .app-page:has(.app-main-wide) {
+    --mobile-content-width: 1200px;
+  }
+  .app-heading {
+    padding-inline: calc(var(--mobile-nav-space) + var(--mobile-content-inset))
+      var(--mobile-content-inset);
+  }
+  .app-main {
+    padding-block-start: 16px;
+    padding-inline: calc(var(--mobile-nav-space) + var(--mobile-content-inset))
+      var(--mobile-content-inset);
+  }
+  .app-main.app-main-with-nav {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+  /* 游戏封面不随宽度无限放大，放得下就多一列。 */
+  .game-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 18px 14px;
+  }
+  /* 底部弹层限宽居中。位置用外边距：弹出动画占用了 transform。 */
+  .adm-popup-body-position-bottom,
+  .adm-popup-body.add-game-dialog {
+    right: 0;
+    left: 0;
+    width: min(560px, 100%);
+    margin-inline: auto;
+  }
+}
+.startup-error {
+  margin: 0;
+  padding: calc(48px + env(safe-area-inset-top)) 24px 48px;
+  color: var(--ss-fg);
+  font: 15px/1.6 var(--ss-font);
+  text-align: center;
+}
+.startup-notice {
+  text-align: left;
+}
+.startup-notice-title {
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 600;
+}
+.startup-notice-list {
+  margin: 0;
+  padding-left: 1.2em;
+}
+.adm-stepper {
+  --input-width: 56px;
+}
+
+.backup-manual-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--ss-line);
+  border-radius: var(--ss-r-md);
+  background: var(--ss-group);
+}
+
+.backup-manual-body {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: var(--ss-fg);
+  font-size: 13px;
+}
+
+.foot-note {
+  margin: 0;
+  color: var(--ss-muted);
+  font-size: 12px;
+  text-align: center;
+}

@@ -1,0 +1,98 @@
+.ss-game-card.ant-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  height: auto;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ss-fg);
+  font-family: var(--ss-font);
+  text-align: left;
+  white-space: normal;
+  -webkit-touch-callout: none;
+}
+/* 卡片里是多行文字，不沿用按钮文字裁去行框上下空白的做法，否则名称和摘要会重叠。 */
+.ss-game-card.ant-btn > span:not(.anticon) {
+  text-box: normal;
+}
+.ss-game-card.ant-btn:not(:disabled):not(.ant-btn-disabled):is(:hover, :active) {
+  border: 0;
+  background: transparent;
+  color: var(--ss-fg);
+  box-shadow: none;
+}
+.ss-game-cover {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  aspect-ratio: 3 / 4;
+  width: 100%;
+  padding: 10px;
+  overflow: hidden;
+  border-radius: var(--ss-r-md);
+  background: var(--ss-cover-0);
+  color: var(--ss-on-cover);
+}
+/* 封面的交互遮罩；何时显示、不透明度和渐变时长由两端的样式表各自决定。 */
+.ss-game-cover::before {
+  position: absolute;
+  inset: 0;
+  background: var(--ss-fg);
+  opacity: 0;
+  content: '';
+  pointer-events: none;
+}
+.ss-game-cover::after {
+  position: absolute;
+  top: -45%;
+  right: -55%;
+  width: 120%;
+  aspect-ratio: 1;
+  border: 1px solid var(--ss-on-cover-line);
+  border-radius: 50%;
+  content: '';
+  pointer-events: none;
+}
+.ss-game-cover.is-1 {
+  background: var(--ss-cover-1);
+}
+.ss-game-cover.is-2 {
+  background: var(--ss-cover-2);
+}
+.ss-game-cover.is-3 {
+  background: var(--ss-cover-3);
+}
+.ss-game-cover strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.ss-game-card-name {
+  display: block;
+  margin-top: 6px;
+  overflow: hidden;
+  color: var(--ss-fg);
+  font-size: 14px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ss-game-card-subtitle {
+  display: block;
+  overflow: hidden;
+  color: var(--ss-faint);
+  font-size: 12px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

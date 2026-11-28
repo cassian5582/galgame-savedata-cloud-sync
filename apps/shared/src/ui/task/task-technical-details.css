@@ -1,0 +1,36 @@
+.ss-tech-content {
+  position: relative;
+  min-width: 0;
+  margin: 0 12px 12px;
+  padding: 12px;
+  border-radius: var(--ss-r-sm);
+  background: var(--ss-raised);
+  color: var(--ss-muted);
+}
+.ss-tech-content.is-pointer {
+  padding-right: 48px;
+}
+.ss-tech-content pre {
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  font-family: var(--ss-mono);
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ss-tech-content.is-touch pre {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.ss-tech-content .ss-tech-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  color: var(--ss-muted);
+}
+.ss-tech-touch-card {
+  -webkit-touch-callout: none;
+  touch-action: pan-y;
+}

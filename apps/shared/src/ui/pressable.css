@@ -1,0 +1,17 @@
+/*
+ * 可点的行与卡片（ss-pressable）：交互时不直接换底色，而是叠一层文字色的透明遮罩，行原本的底色不受影响。
+ * 遮罩何时显示、不透明度和渐变时长由两端的样式表各自决定。
+ */
+.ss-pressable {
+  position: relative;
+  cursor: pointer;
+}
+.ss-pressable::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--ss-fg);
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+}

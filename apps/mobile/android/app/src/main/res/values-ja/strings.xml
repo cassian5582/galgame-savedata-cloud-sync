@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">セーブデータ同期</string>
+    <string name="transfer_channel">ファイル転送</string>
+    <string name="transfer_stage_preparing">準備中</string>
+    <string name="transfer_stage_ready">受信待ち</string>
+    <string name="transfer_stage_awaiting_content">内容待ち</string>
+    <string name="transfer_stage_transferring">転送中</string>
+    <string name="transfer_stage_writing">書き込み中</string>
+    <string name="transfer_stage_backing_up">控えを作成中</string>
+    <string name="transfer_stage_cleaning">仕上げ中</string>
+    <string name="transfer_stage_done">まもなく完了</string>
+    <string name="transfer_stage_sent">送信済み。相手の端末での受け取り結果を確認中</string>
+    <string name="transfer_cleanup_pending">一時ファイルが残っています</string>
+    <string name="transfer_title_sending">%1$s：ファイルを送信中</string>
+    <string name="transfer_title_receiving">%1$s：ファイルを受信中</string>
+    <string name="transfer_cancel">転送を中止</string>
+    <string name="transfer_retry_cleanup">一時ファイルの削除を再試行</string>
+    <string name="service_channel">この端末のサービス</string>
+    <string name="service_title">%1$s：この端末のサービスが有効</string>
+    <string name="service_waiting">%1$s · 接続を待っています</string>
+    <string name="service_connected">%1$s · %2$s と接続中</string>
+    <string name="service_no_address">LAN のアドレスがありません。Wi-Fi に接続してください</string>
+    <string name="service_stop">停止</string>
+</resources>

@@ -1,0 +1,127 @@
+apply plugin: 'com.android.application'
+
+// 固定签名：配置后 debug 与 release 都用同一把密钥，不同机器和 CI 构建的安装包可以互相覆盖安装。
+// 每项先读环境变量，再读 android/keystore.properties；密钥和该文件都不进仓库。
+def signingProperties = new Properties()
+def signingFile = rootProject.file('keystore.properties')
+if (signingFile.isFile()) {
+    signingFile.withInputStream { signingProperties.load(it) }
+}
+def sharedSigning = [
+    storeFile: 'SAVEDATA_SYNC_STORE_FILE',
+    storePassword: 'SAVEDATA_SYNC_STORE_PASSWORD',
+    keyAlias: 'SAVEDATA_SYNC_KEY_ALIAS',
+    keyPassword: 'SAVEDATA_SYNC_KEY_PASSWORD',
+].collectEntries { name, variable -> [name, System.getenv(variable) ?: signingProperties.getProperty(name)] }
+def hasSharedSigning = sharedSigning.values().every { it }
+if (!hasSharedSigning && sharedSigning.values().any { it }) {
+    throw new GradleException('Android 签名配置不完整：storeFile、storePassword、keyAlias、keyPassword 需要同时提供。')
+}
+
+// 版本名和 versionCode 由仓库的 scripts/app-version.mjs 按 Git tag 推算，与桌面端和界面显示的版本相同。
+// 发布时读取环境变量 RELEASE_TAG，开发构建用最近的发布 tag 加上之后的提交数和哈希。
+def appVersion
+try {
+    def output = providers.exec {
+        commandLine 'node', rootProject.file('../../../scripts/app-version.mjs').absolutePath
+    }.standardOutput.asText.get()
+    appVersion = new groovy.json.JsonSlurper().parseText(output)
+} catch (Exception error) {
+    throw new GradleException('无法计算应用版本：需要在 PATH 中找到 Node，并在仓库内构建。', error)
+}
+
+android {
+    namespace = "io.github.galgame.savedatasync"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "io.github.galgame.savedatasync"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode appVersion.code as int
+        versionName appVersion.name
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // 打包资源时排除的文件与目录；已调整为适配现代 Web 应用。
+             // 默认规则： https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        if (hasSharedSigning) {
+            shared {
+                storeFile rootProject.file(sharedSigning.storeFile)
+                storePassword sharedSigning.storePassword
+                keyAlias sharedSigning.keyAlias
+                keyPassword sharedSigning.keyPassword
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            // 未配置时沿用本机调试密钥，只能覆盖同一台机器构建的包。
+            if (hasSharedSigning) {
+                signingConfig signingConfigs.shared
+            }
+        }
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (hasSharedSigning) {
+                signingConfig signingConfigs.shared
+            }
+        }
+    }
+    sourceSets {
+        // 两端测试消费同一份独立 Python 格式夹具，不复制后分别维护。
+        test.resources.srcDirs += '../../../desktop/test/fixtures'
+        androidTest.assets.srcDirs += '../../../desktop/test/fixtures'
+        androidTest.assets.srcDirs += "$buildDir/generated/archive-interop"
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    implementation "org.java-websocket:Java-WebSocket:1.6.0"
+    implementation "androidx.camera:camera-camera2:$androidxCameraVersion"
+    implementation "androidx.camera:camera-lifecycle:$androidxCameraVersion"
+    implementation "androidx.camera:camera-view:$androidxCameraVersion"
+    implementation "com.google.zxing:core:$zxingCoreVersion"
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+// 发布包必须用固定密钥签名，缺少配置时不生成未签名的 release 包。
+// 发布包也不能带 server.url：带了它的 WebView 加载电脑上的开发服务器，页面能调用全部原生接口。
+gradle.taskGraph.whenReady { graph ->
+    if (!graph.allTasks.any { it.project == project && it.name.endsWith('Release') && it.name.startsWith('assemble') }) {
+        return
+    }
+    if (!hasSharedSigning) {
+        throw new GradleException('构建 release 包需要配置签名密钥，见 docs/development.md 的“Android 签名”。')
+    }
+    def capacitorConfig = file('src/main/assets/capacitor.config.json')
+    if (capacitorConfig.isFile() && new groovy.json.JsonSlurper().parse(capacitorConfig).server?.url) {
+        throw new GradleException('capacitor.config.json 带有 server.url，先运行 pnpm android:sync 重新生成再构建 release 包。')
+    }
+}
+
+// 固定 Windows 产物变化或 Java 产物丢失时，必须重新执行跨端单元验证。
+tasks.withType(Test).configureEach {
+    inputs.file(layout.buildDirectory.file('reports/archive-interop/windows.gz'))
+    inputs.file(layout.buildDirectory.file('reports/archive-interop/windows-large.gz'))
+    outputs.file(layout.buildDirectory.file('reports/archive-interop/java.gz'))
+}

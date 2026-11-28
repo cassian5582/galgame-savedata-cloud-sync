@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Savedata Sync</string>
+    <string name="transfer_channel">File transfers</string>
+    <string name="transfer_stage_preparing">Preparing</string>
+    <string name="transfer_stage_ready">Waiting to receive</string>
+    <string name="transfer_stage_awaiting_content">Waiting for content</string>
+    <string name="transfer_stage_transferring">Transferring</string>
+    <string name="transfer_stage_writing">Writing</string>
+    <string name="transfer_stage_backing_up">Backing up</string>
+    <string name="transfer_stage_cleaning">Wrapping up</string>
+    <string name="transfer_stage_done">Finishing</string>
+    <string name="transfer_stage_sent">Sent; confirming the other device received the files</string>
+    <string name="transfer_cleanup_pending">Temporary files not cleaned up</string>
+    <string name="transfer_title_sending">%1$s: Sending files</string>
+    <string name="transfer_title_receiving">%1$s: Receiving files</string>
+    <string name="transfer_cancel">Cancel transfer</string>
+    <string name="transfer_retry_cleanup">Retry cleanup</string>
+    <string name="service_channel">Local service</string>
+    <string name="service_title">%1$s: local service on</string>
+    <string name="service_waiting">%1$s · Waiting for a connection</string>
+    <string name="service_connected">%1$s · Connected to %2$s</string>
+    <string name="service_no_address">No LAN address. Connect to Wi-Fi first.</string>
+    <string name="service_stop">Stop</string>
+</resources>

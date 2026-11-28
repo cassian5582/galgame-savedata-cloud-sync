@@ -1,0 +1,26 @@
+{
+  "name": "@savedata-sync/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ui": "./src/ui/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/ui",
+    "test": "node --experimental-strip-types --test test/*.test.mjs"
+  },
+  "peerDependencies": {
+    "@ant-design/icons": "catalog:",
+    "antd": "catalog:",
+    "qrcode.react": "catalog:",
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@ant-design/icons": "catalog:",
+    "antd": "catalog:",
+    "qrcode.react": "catalog:",
+    "react": "catalog:"
+  }
+}
