@@ -20,6 +20,7 @@ tags: [模块状态, 开发进度]
 | --- | --- | --- | --- | --- | --- |
 | 云同步服务端 | done | 维护者 | `apps/cloud-server/` | 独立于局域网直连，见 [ADR-0008](../decisions/ADR-0008-cloud-sync-server.md) 与 [云同步服务端与接口约定](../architecture/cloud-sync.md)；Docker 容器构建尚未在装有 Docker 的环境实测 | 待与桌面端联调时补充容器实测 |
 | 桌面端云同步 | done | 维护者 | `apps/desktop/src/backend/cloud-*.ts`、`apps/desktop/src/bridge/cloud-bridge.ts`、`apps/desktop/src/renderer/src/features/cloud/` | 独立存储云配置与凭据，不修改局域网协议和 `LibraryConfig`；后端与界面已实现并通过全仓编译、lint 与双机回环集成测试，Windows/Linux Tauri 图形界面尚未人工启动联调 | 待在装有 Docker 与桌面图形环境的机器上补充实际界面联调验收 |
+| Switch 大气层客户端 | active | 维护者 | `apps/switch/` | 原生 C++17 `.nro` 客户端对接 `apps/cloud-server` REST v1；依赖真机 Horizon OS 与 `devkitA64` 容器环境验证 | 按工作包依次实现核心引擎、平台层、界面与 CI 构建 |
 
 ## 2. 状态说明
 
