@@ -1,7 +1,7 @@
 ---
 doc_type: module-status
 status: active
-updated: 2026-11-22
+updated: 2026-11-28
 tags: [模块状态, 开发进度]
 ---
 
@@ -18,6 +18,8 @@ tags: [模块状态, 开发进度]
 
 | 模块 | 状态 | 负责人 | 相关文件 | 边界与风险 | 下一步 |
 | --- | --- | --- | --- | --- | --- |
+| 云同步服务端 | not-started | 维护者 | `apps/cloud-server/` | 独立于局域网直连，见 [ADR-0008](../decisions/ADR-0008-cloud-sync-server.md) 与 [云同步服务端与接口约定](../architecture/cloud-sync.md) | 先完成共享包云协议模型后再实现服务端 |
+| 桌面端云同步 | not-started | 维护者 | `apps/desktop/src/backend/`、`apps/desktop/src/renderer/` | 独立存储云配置与凭据，不修改局域网协议和 `LibraryConfig` | 待服务端完成后接入 |
 
 ## 2. 状态说明
 

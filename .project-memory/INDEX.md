@@ -1,7 +1,7 @@
 ---
 doc_type: index
 status: active
-updated: 2026-11-27
+updated: 2026-11-28
 tags: [索引]
 ---
 
@@ -17,6 +17,7 @@ tags: [索引]
 
 | 工作 | 状态 | 相关记忆文档 | 相关代码或配置 | 已完成 | 下一步 |
 | --- | --- | --- | --- | --- | --- |
+| 自托管云服务器存档同步（一期：服务端与桌面端） | active | `decisions/ADR-0008-cloud-sync-server.md`、`architecture/cloud-sync.md`、`requirements/product.md`、`development/work-packages.md` | `apps/shared/`、`apps/cloud-server/`、`apps/desktop/` | 需求基线、ADR-0008 与云同步接口设计文档 | 实施共享包云同步协议模型与校验 |
 
 ## 按任务查找
 
@@ -32,6 +33,7 @@ tags: [索引]
 | 测试、验收 | `standards/testing.md`、`testing/` |
 | 写文档 | `standards/writing.md`、`project/glossary.md` |
 | 提交、发布、版本号和兼容性 | `standards/commit.md`、`decisions/ADR-0006-stable-release-compatibility.md` |
+| 云同步架构与接口 | `architecture/cloud-sync.md`、`decisions/ADR-0008-cloud-sync-server.md` |
 
 ## 文档目录
 
@@ -39,6 +41,7 @@ tags: [索引]
 | --- | --- | --- | --- |
 | `architecture/android.md` | Android 平台层 | active | Android, 移动端, SAF, 原生插件 |
 | `architecture/api-contracts.md` | 接口约定 | active | API, 接口约定 |
+| `architecture/cloud-sync.md` | 云同步服务端与接口约定 | active | 云同步, 服务端, REST, 备份 |
 | `architecture/dependencies.md` | 架构依赖 | draft | 依赖 |
 | `architecture/desktop.md` | 桌面端平台层 | active | Windows, 桌面端, Tauri, sidecar, 存储目录 |
 | `architecture/overview.md` | 架构总览 | active | 架构总览 |
@@ -52,6 +55,7 @@ tags: [索引]
 | `decisions/ADR-0005-tauri-sidecar-and-storage-layout.md` | ADR-0005 桌面端采用 Tauri 宿主和 Node sidecar，存储目录按配置、数据、备份库、缓存分开 | accepted | 决策, 桌面端, Tauri, sidecar, 存储目录, 便携模式, 备份库 |
 | `decisions/ADR-0006-stable-release-compatibility.md` | ADR-0006 1.0 起保持落盘格式和备份兼容，协议要求两端同版 | accepted | 决策, 正式版, 兼容性, 版本号, 迁移 |
 | `decisions/ADR-0007-linux-desktop.md` | ADR-0007 桌面端支持 Linux：分发形式、平台标识、迁移链和符号链接 | accepted | 决策, Linux, 桌面端, 分发, 平台标识, 迁移, 符号链接 |
+| `decisions/ADR-0008-cloud-sync-server.md` | ADR-0008 自托管云服务器存档同步架构与分阶段交付 | accepted | 决策, 云同步, 服务端, 协议, 安全 |
 | `development/code-map.md` | 代码地图 | active | 代码地图 |
 | `development/implementation-notes.md` | 实现细节 | active | 实现细节 |
 | `development/known-issues.md` | 已知问题 | active | 已知问题 |
