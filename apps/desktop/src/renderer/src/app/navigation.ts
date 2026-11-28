@@ -2,7 +2,8 @@ import type { ModalProps } from 'antd'
 import type { MessageKey } from '@savedata-sync/shared'
 
 /** 桌面应用的页面。 */
-export type Page = 'devices' | 'games' | 'settings' | 'edit' | 'transfer' | 'task' | 'backup'
+export type Page =
+  'devices' | 'games' | 'cloud' | 'settings' | 'edit' | 'transfer' | 'task' | 'backup'
 
 /** 重新显示一个页面需要的上下文。 */
 export interface PageContext {
@@ -24,6 +25,7 @@ export interface Confirmation {
 export const PAGE_TITLE_KEYS: Readonly<Record<Page, MessageKey>> = {
   devices: 'nav.devices',
   games: 'nav.games',
+  cloud: 'nav.cloud',
   settings: 'nav.settings',
   edit: 'page.gameSettings',
   transfer: 'page.transfer',
@@ -33,5 +35,5 @@ export const PAGE_TITLE_KEYS: Readonly<Record<Page, MessageKey>> = {
 
 /** 判断页面是否是侧边导航里的一级页面。 */
 export function isRootPage(page: Page): boolean {
-  return page === 'games' || page === 'devices' || page === 'settings'
+  return page === 'games' || page === 'devices' || page === 'cloud' || page === 'settings'
 }

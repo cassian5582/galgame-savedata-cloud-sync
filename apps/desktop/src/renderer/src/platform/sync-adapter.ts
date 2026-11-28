@@ -1,5 +1,6 @@
 import type { DesktopSyncApi } from '../../../bridge/sync-bridge.ts'
 import type { DesktopBackupApi } from '../../../bridge/backup-bridge.ts'
+import type { DesktopCloudApi } from '../../../bridge/cloud-bridge.ts'
 import type { DesktopDataResetApi } from '../../../bridge/data-reset-bridge.ts'
 import { OperationFailure } from '@savedata-sync/shared'
 
@@ -32,4 +33,14 @@ export function desktopDataReset(): DesktopDataResetApi {
     )
   }
   return window.desktopDataReset
+}
+/** 返回桌面的云同步安全接口；宿主没有提供时抛出 unsupported-operation 错误。 */
+export function desktopCloud(): DesktopCloudApi {
+  if (!window.desktopCloud) {
+    throw new OperationFailure(
+      'unsupported-operation',
+      'Update desktop runtime resources and reopen the app.',
+    )
+  }
+  return window.desktopCloud
 }

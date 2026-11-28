@@ -1,13 +1,23 @@
 import { useState } from 'react'
-import { Button, Dropdown, Input, Modal } from 'antd'
+import { Button, Card, Dropdown, Empty, Input, Modal, Tag } from 'antd'
 import {
+  CloudServerOutlined,
   EditOutlined,
+  HistoryOutlined,
   MoreOutlined,
   PictureOutlined,
   PlusOutlined,
   SearchOutlined,
+  SyncOutlined,
 } from '@ant-design/icons'
-import type { DirectoryReference, LibraryGame, LibraryPeer } from '@savedata-sync/shared'
+import { formatShortDateTime } from '@savedata-sync/shared'
+import type {
+  CloudGameBinding,
+  CloudServerView,
+  DirectoryReference,
+  LibraryGame,
+  LibraryPeer,
+} from '@savedata-sync/shared'
 import {
   FolderRow,
   LinkedDeviceList,
@@ -32,10 +42,12 @@ function recommendedGame(game: LibraryGame, peer: LibraryPeer | undefined): stri
   return first?.isRecommended ? first.id : null
 }
 
-/** 游戏设置：左栏名称、本机目录和封面，右栏关联设备；备份设置只在“备份与恢复”。 */
+/** 游戏设置：左栏名称、本机目录和封面，右栏关联设备与云服务器；备份设置只在“备份与恢复”。 */
 export function GameSettingsPage({
   game,
   peers,
+  cloudServers,
+  cloudBindings,
   localRoot,
   posterUrl,
   coverIndex,
@@ -50,9 +62,17 @@ export function GameSettingsPage({
   onUnlink,
   onTransfer,
   onManageDevices,
+  onOpenCloudSync,
+  onOpenCloudBackups,
+  onUnbindCloud,
+  onUploadCloudPoster,
+  onDownloadCloudPoster,
+  onManageCloud,
 }: {
   readonly game: LibraryGame
   readonly peers: readonly LibraryPeer[]
+  readonly cloudServers: readonly CloudServerView[]
+  readonly cloudBindings: readonly CloudGameBinding[]
   readonly localRoot: DirectoryReference | null
   /** 封面图地址；没有封面或还没读出时为 null。 */
   readonly posterUrl: string | null
@@ -70,6 +90,12 @@ export function GameSettingsPage({
   readonly onUnlink: (deviceId: string) => void
   readonly onTransfer: (deviceId: string) => void
   readonly onManageDevices: () => void
+  readonly onOpenCloudSync: (serverConfigId: string, cloudGameId: string) => void
+  readonly onOpenCloudBackups: (serverConfigId: string, cloudGameId: string) => void
+  readonly onUnbindCloud: (serverConfigId: string) => void
+  readonly onUploadCloudPoster: (serverConfigId: string, cloudGameId: string) => void
+  readonly onDownloadCloudPoster: (serverConfigId: string, cloudGameId: string) => void
+  readonly onManageCloud: () => void
 }): React.JSX.Element {
   const t = useT()
   const [name, setName] = useState(game.name)
@@ -239,6 +265,106 @@ ${game.name}`
             </>
           )}
         />
+        <h3 className="group-title cloud-settings-title">
+          {t('cloud.servers')}
+          <Button type="link" size="small" onClick={onManageCloud}>
+            {t('cloud.manageCloud')}
+          </Button>
+        </h3>
+        <Card className="cloud-settings-card">
+          {cloudBindings.length ? (
+            <div className="cloud-binding-list">
+              {cloudBindings.map((binding) => {
+                const server = cloudServers.find((item) => item.id === binding.serverConfigId)
+                const serverName = server?.name ?? t('common.unknown')
+                return (
+                  <div key={binding.serverConfigId} className="cloud-binding-row">
+                    <div className="cloud-binding-info">
+                      <div className="cloud-binding-name">
+                        <CloudServerOutlined />
+                        <strong>{serverName}</strong>
+                        {binding.lastSyncedRevision !== null ? (
+                          <Tag>{t('cloud.revision', { revision: binding.lastSyncedRevision })}</Tag>
+                        ) : null}
+                      </div>
+                      {binding.lastSyncedRevision !== null && binding.lastSyncedAt !== null ? (
+                        <small>
+                          {t('cloud.lastSynced', {
+                            revision: binding.lastSyncedRevision,
+                            time: formatShortDateTime(binding.lastSyncedAt),
+                          })}
+                        </small>
+                      ) : null}
+                    </div>
+                    <div className="cloud-inline-actions">
+                      <Button
+                        size="small"
+                        type="primary"
+                        icon={<SyncOutlined />}
+                        disabled={isActive || !localRoot || !server?.hasToken}
+                        onClick={() => onOpenCloudSync(binding.serverConfigId, binding.cloudGameId)}
+                      >
+                        {t('cloud.syncAction')}
+                      </Button>
+                      <Button
+                        size="small"
+                        icon={<HistoryOutlined />}
+                        disabled={isDisabled || !server?.hasToken}
+                        onClick={() =>
+                          onOpenCloudBackups(binding.serverConfigId, binding.cloudGameId)
+                        }
+                      >
+                        {t('cloud.backupsAction')}
+                      </Button>
+                      <Dropdown
+                        trigger={['click']}
+                        placement="bottomRight"
+                        menu={{
+                          items: [
+                            {
+                              key: 'uploadPoster',
+                              label: t('cloud.uploadPoster'),
+                              disabled: isDisabled || !game.posterHash || !server?.hasToken,
+                            },
+                            {
+                              key: 'downloadPoster',
+                              label: t('cloud.downloadPoster'),
+                              disabled: isDisabled || !server?.hasToken,
+                            },
+                            { type: 'divider' },
+                            {
+                              key: 'unbind',
+                              label: t('cloud.unbindGame'),
+                              danger: true,
+                              disabled: isLocked,
+                            },
+                          ],
+                          onClick: ({ key }) => {
+                            if (key === 'uploadPoster') {
+                              onUploadCloudPoster(binding.serverConfigId, binding.cloudGameId)
+                            } else if (key === 'downloadPoster') {
+                              onDownloadCloudPoster(binding.serverConfigId, binding.cloudGameId)
+                            } else {
+                              onUnbindCloud(binding.serverConfigId)
+                            }
+                          },
+                        }}
+                      >
+                        <Button
+                          type="text"
+                          aria-label={t('game.deviceMenu')}
+                          icon={<MoreOutlined />}
+                        />
+                      </Dropdown>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          ) : (
+            <Empty description={t('cloud.noBindings')} />
+          )}
+        </Card>
       </section>
       <Modal
         open={draft !== null}

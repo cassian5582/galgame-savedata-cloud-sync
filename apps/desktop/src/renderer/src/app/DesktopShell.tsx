@@ -11,6 +11,7 @@ import type { AppLocale } from '@savedata-sync/shared'
 import {
   AppstoreOutlined,
   ArrowLeftOutlined,
+  CloudServerOutlined,
   DesktopOutlined,
   SettingOutlined,
 } from '@ant-design/icons'
@@ -22,6 +23,7 @@ import type { ResolvedTheme } from '@savedata-sync/shared'
 const NAV = [
   { key: 'devices', label: 'nav.devices', icon: <DesktopOutlined /> },
   { key: 'games', label: 'nav.games', icon: <AppstoreOutlined /> },
+  { key: 'cloud', label: 'nav.cloud', icon: <CloudServerOutlined /> },
   { key: 'settings', label: 'nav.settings', icon: <SettingOutlined /> },
 ] as const
 
@@ -58,7 +60,7 @@ export function DesktopShell({
   readonly onNavigate: (page: Page) => void
   readonly children: ReactNode
 }): React.JSX.Element {
-  const activeNav = page === 'devices' || page === 'settings' ? page : 'games'
+  const activeNav = page === 'devices' || page === 'cloud' || page === 'settings' ? page : 'games'
   const isDark = resolvedTheme === 'dark'
   const t = useT()
   const locale = useLocale()

@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from 'react'
 import {
+  CloudServerOutlined,
   DesktopOutlined,
   DownloadOutlined,
   ExclamationCircleOutlined,
@@ -20,8 +21,8 @@ import './sync-plan-summary.css'
 export interface PlanEndpoint {
   /** 设备名，或“本机”“本机备份”等。 */
   readonly name: string
-  /** 图标：电脑、移动端或备份。 */
-  readonly kind: 'pc' | 'mobile' | 'backup'
+  /** 图标：电脑、移动端、云服务器或备份。 */
+  readonly kind: 'pc' | 'mobile' | 'cloud' | 'backup'
 }
 
 /** SyncPlanSummary 的参数。 */
@@ -45,6 +46,7 @@ interface PlanRow {
 const ICONS = {
   pc: <DesktopOutlined />,
   mobile: <MobileOutlined />,
+  cloud: <CloudServerOutlined />,
   backup: <HistoryOutlined />,
 } as const
 

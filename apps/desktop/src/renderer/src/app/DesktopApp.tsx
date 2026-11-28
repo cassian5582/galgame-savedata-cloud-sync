@@ -16,6 +16,8 @@ import {
 } from '@savedata-sync/shared'
 import type {
   CatalogGame,
+  CloudGameSummary,
+  CloudServerView,
   DataResetItem,
   DirectoryReference,
   ImportedPoster,
@@ -26,11 +28,17 @@ import type {
   PosterImageData,
   PosterOrigin,
 } from '@savedata-sync/shared'
+import type { CloudStoreSnapshot } from '../../../bridge/cloud-bridge.ts'
 import type { DesktopSnapshot } from '../platform/library-types.ts'
 import type { DesktopDialResult, DesktopNearbyDevice } from '../../../bridge/dialer-bridge.ts'
 import { createDesktopLibraryAdapter } from '../platform/library-adapter.ts'
 import { createDesktopPosterAdapter } from '../platform/poster-adapter.ts'
-import { desktopBackups, desktopDataReset, desktopSync } from '../platform/sync-adapter.ts'
+import {
+  desktopBackups,
+  desktopCloud,
+  desktopDataReset,
+  desktopSync,
+} from '../platform/sync-adapter.ts'
 import { ConfirmationDialog } from '../components/ConfirmationDialog.tsx'
 import { InterruptedWriteDialog } from '../components/InterruptedWriteDialog.tsx'
 import { DataResetDialog } from '../components/DataResetDialog.tsx'
@@ -58,6 +66,12 @@ import { DevicesPage } from '../features/devices/DevicesPage.tsx'
 import { GamesPage } from '../features/games/GamesPage.tsx'
 import { GameSettingsPage } from '../features/games/GameSettingsPage.tsx'
 import { PosterSearchModal } from '../features/games/PosterSearchModal.tsx'
+import { CloudBackupsModal } from '../features/cloud/CloudBackupsModal.tsx'
+import type { CloudBackupsTarget } from '../features/cloud/CloudBackupsModal.tsx'
+import { CloudPage } from '../features/cloud/CloudPage.tsx'
+import { CloudServerDialog } from '../features/cloud/CloudServerDialog.tsx'
+import { CloudSyncDrawer } from '../features/cloud/CloudSyncDrawer.tsx'
+import type { CloudSyncTarget } from '../features/cloud/CloudSyncDrawer.tsx'
 import { SettingsPage } from '../features/settings/SettingsPage.tsx'
 import { TaskPage } from '../features/transfer/TaskPage.tsx'
 import { TransferPage } from '../features/transfer/TransferPage.tsx'
@@ -125,6 +139,18 @@ export function DesktopApp({
   const [importedGame, setImportedGame] = useState<{ deviceId: string; game: CatalogGame } | null>(
     null,
   )
+  const [importedCloudGame, setImportedCloudGame] = useState<{
+    readonly serverConfigId: string
+    readonly game: CloudGameSummary
+  } | null>(null)
+  const [cloudSnapshot, setCloudSnapshot] = useState<CloudStoreSnapshot>({
+    servers: [],
+    bindings: [],
+  })
+  const [isCloudServerOpen, setIsCloudServerOpen] = useState(false)
+  const [editingCloudServer, setEditingCloudServer] = useState<CloudServerView | null>(null)
+  const [cloudSyncTarget, setCloudSyncTarget] = useState<CloudSyncTarget | null>(null)
+  const [cloudBackupsTarget, setCloudBackupsTarget] = useState<CloudBackupsTarget | null>(null)
   const [importKey, setImportKey] = useState('')
   const [isUpload, setIsUpload] = useState(false)
   const [portDraft, setPortDraft] = useState<number | null | undefined>(undefined)
@@ -157,10 +183,22 @@ export function DesktopApp({
   const snapshotRef = useRef(snapshot)
   // refresh 发现对方发起的传输时调用，要用到最新的导航和页面上下文。
   const openPeerTransfer = useRef<(projectId: string, jobId: string) => void>(() => undefined)
+  const refreshCloud = useCallback(async (): Promise<void> => {
+    const cloud = unwrap(await desktopCloud().read())
+    setCloudSnapshot(cloud)
+  }, [])
   const refresh = useCallback(async (): Promise<void> => {
     const version = ++generation.current
-    const value = await adapter.read(pageRef.current === 'devices')
+    const [value, cloudResult] = await Promise.all([
+      adapter.read(pageRef.current === 'devices'),
+      desktopCloud()
+        .read()
+        .catch(() => null),
+    ])
     if (version === generation.current) {
+      if (cloudResult?.status === 'success') {
+        setCloudSnapshot(cloudResult.value)
+      }
       const previous = snapshotRef.current
       // 打开应用时已有的任务不算刚开始，不切页面。
       // 不要求任务还在 running：短传输可能在两次轮询之间就结束，窗口最小化或被遮挡时
@@ -480,6 +518,7 @@ export function DesktopApp({
     setNewDirectory(null)
     setNewGameName('')
     setImportedGame(null)
+    setImportedCloudGame(null)
     showError(null)
     setIsAddGameOpen(true)
   }
@@ -491,6 +530,7 @@ export function DesktopApp({
     setNewDirectory(null)
     setNewGameName('')
     setImportedGame(null)
+    setImportedCloudGame(null)
     showError(null)
   }
   function chooseNewDirectory(): void {
@@ -502,7 +542,7 @@ export function DesktopApp({
       if (result.status === 'selected') {
         setNewDirectory(result.directory)
         // 导入时名称已预填为另一端的游戏名，选目录时保留它，两端名称才对得上。
-        if (!importedGame) {
+        if (!importedGame && !importedCloudGame) {
           setNewGameName(
             (result.directory.parentName ?? result.directory.displayName).trim().slice(0, 128),
           )
@@ -517,6 +557,7 @@ export function DesktopApp({
     const directory = newDirectory
     const name = newGameName.trim()
     const imported = importedGame
+    const importedCloud = importedCloudGame
     run(async () => {
       const id = crypto.randomUUID()
       const remotePosterHash = imported?.game.posterHash ?? null
@@ -541,7 +582,7 @@ export function DesktopApp({
       if (!current) {
         throw new Error(t('app.notLoaded'))
       }
-      const item: LibraryGame = imported
+      let item: LibraryGame = imported
         ? {
             ...createImportedGame(id, imported.game, imported.deviceId),
             name,
@@ -555,6 +596,37 @@ export function DesktopApp({
             links: [],
           }
       await adapter.saveGames([...current.games, item])
+      if (importedCloud) {
+        unwrap(
+          await desktopCloud().bindGame(
+            id,
+            importedCloud.serverConfigId,
+            importedCloud.game.gameId,
+          ),
+        )
+        if (importedCloud.game.posterHash !== null) {
+          try {
+            const downloaded = unwrap(
+              await desktopCloud().downloadPoster(
+                id,
+                importedCloud.serverConfigId,
+                importedCloud.game.gameId,
+              ),
+            )
+            item = { ...item, posterHash: downloaded.posterHash, posterSource: 'local' }
+            await adapter.saveGames([...current.games, item])
+          } catch (cause) {
+            console.error('Failed to import cloud game poster', cause)
+            hasPosterFailed = true
+          }
+        }
+        await refreshCloud()
+        appMessage.show({
+          type: 'success',
+          content: t('cloud.importSuccess'),
+          slot: 'cloud-import',
+        })
+      }
       if (hasPosterFailed) {
         appMessage.show({ type: 'warning', content: t('poster.importFailed'), slot: 'poster' })
       }
@@ -564,7 +636,8 @@ export function DesktopApp({
       setNewDirectory(null)
       setNewGameName('')
       setImportedGame(null)
-      navigation.openMain('games')
+      setImportedCloudGame(null)
+      navigation.openMain(importedCloud ? 'cloud' : 'games')
     })
   }
   function deviceEditor(id: string): void {
@@ -764,6 +837,14 @@ export function DesktopApp({
     setIsImportOpen(false)
     setIsAddGameOpen(true)
   }
+  function startImportCloudGame(serverConfigId: string, remoteGame: CloudGameSummary): void {
+    setImportedGame(null)
+    setImportedCloudGame({ serverConfigId, game: remoteGame })
+    setNewDirectory(null)
+    setNewGameName(remoteGame.name)
+    showError(null)
+    setIsAddGameOpen(true)
+  }
   function removeGame(): void {
     setIsGameActionDialogOpen(false)
     setConfirmation({
@@ -772,7 +853,13 @@ export function DesktopApp({
       work: async () => {
         // 先删备份：删除失败时游戏还在，可以重试，不会留下没有入口的备份。
         unwrap(await desktopBackups().deleteGameBackups(gameId))
+        for (const binding of cloudSnapshot.bindings.filter(
+          (item) => item.localGameId === gameId,
+        )) {
+          unwrap(await desktopCloud().unbindGame(gameId, binding.serverConfigId))
+        }
         await adapter.saveGames(config.games.filter((item) => item.id !== gameId))
+        await refreshCloud()
         setConfirmation(null)
         navigation.openMain('games')
       },
@@ -829,11 +916,31 @@ export function DesktopApp({
         }
       />
     )
+  } else if (page === 'cloud') {
+    body = (
+      <CloudPage
+        games={config.games}
+        cloudSnapshot={cloudSnapshot}
+        isDisabled={isDisabled}
+        appMessage={appMessage}
+        showError={showError}
+        onRefreshCloud={refreshCloud}
+        onOpenServerDialog={(server) => {
+          setEditingCloudServer(server)
+          setIsCloudServerOpen(true)
+        }}
+        onOpenCloudSync={(target) => setCloudSyncTarget(target)}
+        onOpenCloudBackups={(target) => setCloudBackupsTarget(target)}
+        onImportCloudGame={startImportCloudGame}
+      />
+    )
   } else if (page === 'edit' && game) {
     body = (
       <GameSettingsPage
         game={game}
         peers={peers}
+        cloudServers={cloudSnapshot.servers}
+        cloudBindings={cloudSnapshot.bindings.filter((item) => item.localGameId === game.id)}
         localRoot={localRoot}
         posterUrl={posterUrls.get(game.id) ?? null}
         coverIndex={config.games.indexOf(game)}
@@ -851,6 +958,66 @@ export function DesktopApp({
           navigation.open('transfer')
         }}
         onManageDevices={() => navigation.open('devices')}
+        onOpenCloudSync={(serverConfigId, cloudGameId) => {
+          const serverName =
+            cloudSnapshot.servers.find((item) => item.id === serverConfigId)?.name ??
+            t('common.unknown')
+          setCloudSyncTarget({
+            localGameId: game.id,
+            gameName: game.name,
+            serverConfigId,
+            serverName,
+            cloudGameId,
+          })
+        }}
+        onOpenCloudBackups={(serverConfigId, cloudGameId) => {
+          const serverName =
+            cloudSnapshot.servers.find((item) => item.id === serverConfigId)?.name ??
+            t('common.unknown')
+          const lastRevision =
+            cloudSnapshot.bindings.find(
+              (item) => item.localGameId === game.id && item.serverConfigId === serverConfigId,
+            )?.lastSyncedRevision ?? 0
+          run(async () => {
+            const remoteList = unwrap(await desktopCloud().listGames(serverConfigId))
+            const remote = remoteList.find((item) => item.gameId === cloudGameId)
+            setCloudBackupsTarget({
+              serverConfigId,
+              serverName,
+              cloudGameId,
+              gameName: remote?.name ?? game.name,
+              currentRevision: remote?.revision ?? lastRevision,
+              localGameId: game.id,
+              hasLocalRoot: localRoot !== null,
+            })
+          })
+        }}
+        onUnbindCloud={(serverConfigId) =>
+          run(async () => {
+            unwrap(await desktopCloud().unbindGame(game.id, serverConfigId))
+            await refreshCloud()
+          })
+        }
+        onUploadCloudPoster={(serverConfigId, cloudGameId) =>
+          run(async () => {
+            unwrap(await desktopCloud().uploadPoster(game.id, serverConfigId, cloudGameId))
+            appMessage.show({ type: 'success', content: t('cloud.posterUploaded'), slot: 'poster' })
+          })
+        }
+        onDownloadCloudPoster={(serverConfigId, cloudGameId) =>
+          run(async () => {
+            const { posterHash } = unwrap(
+              await desktopCloud().downloadPoster(game.id, serverConfigId, cloudGameId),
+            )
+            await saveGame({ ...game, posterHash, posterSource: 'local' })
+            appMessage.show({
+              type: 'success',
+              content: t('cloud.posterDownloaded'),
+              slot: 'poster',
+            })
+          })
+        }
+        onManageCloud={() => navigation.openMain('cloud')}
       />
     )
   } else if (page === 'transfer' && game) {
@@ -1095,6 +1262,32 @@ export function DesktopApp({
           }
         }}
         onClose={dismissInterruptedWrite}
+      />
+      <CloudServerDialog
+        isOpen={isCloudServerOpen}
+        server={editingCloudServer}
+        appMessage={appMessage}
+        showError={showError}
+        onCancel={() => setIsCloudServerOpen(false)}
+        onSaved={async () => {
+          setIsCloudServerOpen(false)
+          await refreshCloud()
+        }}
+      />
+      <CloudSyncDrawer
+        target={cloudSyncTarget}
+        appMessage={appMessage}
+        onClose={() => setCloudSyncTarget(null)}
+        onSynced={refreshCloud}
+      />
+      <CloudBackupsModal
+        target={cloudBackupsTarget}
+        appMessage={appMessage}
+        showError={showError}
+        onClose={() => setCloudBackupsTarget(null)}
+        onChanged={async () => {
+          await refreshCloud()
+        }}
       />
     </>
   )

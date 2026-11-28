@@ -644,3 +644,225 @@ body {
   color: var(--ss-muted);
   font-size: 12.5px;
 }
+
+/* 自托管云同步：服务器列表、云端游戏、同步抽屉与云备份弹窗 */
+.cloud-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.cloud-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cloud-dialog-footer-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cloud-server-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+.cloud-server-card {
+  cursor: pointer;
+  border-color: var(--ss-line);
+  border-radius: var(--ss-r-md);
+}
+.cloud-server-card.is-selected {
+  border-color: var(--ss-accent);
+}
+.cloud-server-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cloud-server-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.cloud-server-actions,
+.cloud-inline-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cloud-server-url {
+  margin: 8px 0 0;
+  color: var(--ss-muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.cloud-game-list,
+.cloud-job-list,
+.cloud-binding-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cloud-game-row,
+.cloud-binding-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ss-line);
+  border-radius: var(--ss-r-sm);
+  background: var(--ss-group);
+}
+.cloud-game-meta,
+.cloud-binding-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.cloud-game-meta small,
+.cloud-binding-info small {
+  color: var(--ss-muted);
+  font-size: 12px;
+}
+.cloud-game-title-row,
+.cloud-binding-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cloud-settings-title {
+  margin-top: 16px;
+}
+.cloud-settings-card {
+  border-radius: var(--ss-r-md);
+}
+.cloud-drawer-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.cloud-sync-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--ss-line);
+  border-radius: var(--ss-r-md);
+  background: var(--ss-group);
+}
+.cloud-sync-toolbar-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cloud-sync-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.cloud-switch-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.cloud-job-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--ss-line);
+  border-radius: var(--ss-r-md);
+  background: var(--ss-group);
+}
+.cloud-job-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+.cloud-job-card small {
+  color: var(--ss-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.cloud-modal-notice {
+  margin-bottom: 12px;
+}
+.cloud-backup-columns {
+  display: grid;
+  grid-template-columns: minmax(210px, 240px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 720px) {
+  .cloud-backup-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.cloud-backup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 440px;
+  overflow-y: auto;
+}
+.cloud-backup-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--ss-line);
+  border-radius: var(--ss-r-sm);
+  background: var(--ss-group);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cloud-backup-item.is-selected {
+  border-color: var(--ss-accent);
+}
+.cloud-backup-item-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.cloud-backup-item small {
+  color: var(--ss-muted);
+  font-size: 12px;
+}
+.cloud-backup-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.cloud-backup-actions,
+.cloud-restore-confirm-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cloud-restore-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

@@ -33,6 +33,8 @@ import type {
   UpdateCloudServerInput,
 } from '../backend/cloud-store.ts'
 
+export type { AddCloudServerInput, CloudStoreSnapshot, UpdateCloudServerInput }
+
 /** 连通性测试结果，包含服务端健康状态和当前可见游戏数量。 */
 export interface CloudServerTestResult {
   readonly health: CloudHealthInfo
