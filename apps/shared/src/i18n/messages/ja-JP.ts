@@ -493,4 +493,8 @@ export const jaJP: Messages = {
     'アプリ内部でエラーが発生しました。もう一度お試しください。続く場合はアプリを再起動してください。',
   'error.code.cleanup-failed': '一時ファイルが残っています。あとでクリーンアップを再試行できます。',
   'error.code.result-unknown': '結果はまだ確認できていません。',
+  'error.code.unauthorized':
+    '認証に失敗しました。クラウドサーバーのアクセストークンを確認してください。',
+  'error.code.revision-conflict':
+    'クラウドのセーブデータが別の端末で更新されました。再スキャンしてからやり直してください。',
 }

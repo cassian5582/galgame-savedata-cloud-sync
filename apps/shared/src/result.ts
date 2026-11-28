@@ -32,15 +32,15 @@ export class OperationFailure extends Error {
 }
 
 /** 构造 canRetry 为 false 的操作错误；device 不传时结果不带 device。 */
-export function nonRetryableError(
-  code: OperationErrorCode,
+export function nonRetryableError<TCode extends OperationErrorCode>(
+  code: TCode,
   message: string,
   device?: ErrorDevice,
-): OperationError {
+): Extract<OperationError, { readonly code: TCode }> {
   const error = device === undefined ? { code, message } : { code, message, device }
   // code 是联合类型时，TypeScript 只在组合不超过 25 种时把对象逐个对到 OperationError 的分支，错误码比这多；
   // canRetry 为 false 时每个分支都成立，所以这里可以直接断言。
-  return { ...error, canRetry: false } as OperationError
+  return { ...error, canRetry: false } as Extract<OperationError, { readonly code: TCode }>
 }
 
 function isErrorCode(value: unknown): value is OperationErrorCode {

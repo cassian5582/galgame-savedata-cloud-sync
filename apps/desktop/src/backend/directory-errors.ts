@@ -1,3 +1,4 @@
+import { nonRetryableError } from '@savedata-sync/shared'
 import type { OperationError, OperationErrorCode, OperationResult } from '@savedata-sync/shared'
 
 /** 目录访问错误：operationError 是脱敏后的错误，原始错误在 cause。 */
@@ -11,7 +12,7 @@ export class DirectoryAccessError extends Error {
   ) {
     super(message, { cause })
     this.name = 'DirectoryAccessError'
-    this.operationError = { code, message, canRetry: false }
+    this.operationError = nonRetryableError(code, message)
   }
 }
 

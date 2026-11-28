@@ -492,5 +492,8 @@ export const enUS: Messages = {
     'Something went wrong inside the app. Try again, and restart the app if it keeps failing.',
   'error.code.cleanup-failed': 'Temporary files were not fully cleaned up. You can retry later.',
   'error.code.result-unknown': 'The result is not confirmed yet.',
+  'error.code.unauthorized': 'Authentication failed. Check the cloud server access token.',
+  'error.code.revision-conflict':
+    'Cloud saves were updated by another device. Rescan and try again.',
   'settings.backup': 'Backup',
 }

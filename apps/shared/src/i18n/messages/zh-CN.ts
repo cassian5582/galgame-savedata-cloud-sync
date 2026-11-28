@@ -483,4 +483,6 @@ export const zhCN = {
   'error.code.internal-error': '应用内部出错，请重试；仍然失败时重启应用。',
   'error.code.cleanup-failed': '临时文件没有清理干净，可以稍后重试清理。',
   'error.code.result-unknown': '结果尚未确认。',
+  'error.code.unauthorized': '身份认证失败，请检查云服务器的访问令牌。',
+  'error.code.revision-conflict': '云端存档已被其他设备更新，请重新扫描后再同步。',
 }

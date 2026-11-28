@@ -107,6 +107,8 @@ export type OperationErrorCode =
   | 'internal-error'
   | 'cleanup-failed'
   | 'result-unknown'
+  | 'unauthorized'
+  | 'revision-conflict'
 
 /** 出错的一端，按连接里的角色区分：listener 是监听方，dialer 是拨号方。 */
 export type ErrorDevice = 'listener' | 'dialer'

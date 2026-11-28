@@ -460,4 +460,6 @@ export const zhTW: Messages = {
   'error.code.internal-error': '應用程式內部出錯，請重試；仍然失敗時重新啟動應用程式。',
   'error.code.cleanup-failed': '暫存檔案沒有清理乾淨，可以稍後重試清理。',
   'error.code.result-unknown': '結果尚未確認。',
+  'error.code.unauthorized': '身分驗證失敗，請檢查雲端伺服器的存取權杖。',
+  'error.code.revision-conflict': '雲端存檔已被其他裝置更新，請重新掃描後再同步。',
 }

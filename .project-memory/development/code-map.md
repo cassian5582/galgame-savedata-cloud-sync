@@ -1,7 +1,7 @@
 ---
 doc_type: code-map
 status: active
-updated: 2026-11-26
+updated: 2026-11-28
 tags: [代码地图]
 ---
 
@@ -47,6 +47,7 @@ tags: [代码地图]
 | `apps/shared/src/poster/poster-adapter.ts`、`apps/shared/src/ui/poster/`；电脑 `renderer/src/features/games/PosterSearchModal.tsx`、`platform/poster-adapter.ts`；移动 `features/games/PosterSearchSheet.tsx`、`platform/poster-bridge.ts`、`posters.ts` | 封面界面：`PosterApi` 到 `PosterAdapter` 的适配、卡片和缩略图共用的 `PosterCover`、设置页封面一行、候选网格、搜索状态、canvas 缩放编码、`usePosterSearch` 和 `usePosterUrls`；各端的搜索弹层和适配器入口 | 每个应用只建一个 `PosterAdapter`，搜索限流在适配器内排队；`blob:` URL 由创建它的 Hook 在不再需要和卸载时释放；WebView 不直接请求外网，预览也经执行器下载；设计见[游戏封面](../architecture/poster.md#8-界面) |
 | `apps/shared/src/connection` | DNS-SD 服务类型、实例名和 TXT，连接二维码文本，候选连接地址 | 监听方生成、拨号方解析，不按平台区分；解析结果分 valid、unsupported-version、invalid，版本先于其他字段检查；地址只用于连接，身份以 `/v1/device` 为准 |
 | `apps/shared/src/ui/navigation/page-navigation.ts`、`use-page-navigation.ts` | 两端共用的页面导航：前者是来源记录、返回目标和切页方向的纯函数，后者把它接到 React 状态 | 页面名称和上下文由各端定义；跳转关系写在 DesktopApp、MobileApp |
+| `apps/shared/src/cloud/` | 自托管云同步 REST 协议常量、DTO、URL 校验、配置迁移链与运行时守卫 | 纯 TypeScript；与局域网直连配置及版本隔离，守卫不修改输入 |
 | `apps/shared/test/` | 运行时数据关系回归；字段和线格式见[共享包](../architecture/shared-package.md) | — |
 
 ## 3. 桌面端

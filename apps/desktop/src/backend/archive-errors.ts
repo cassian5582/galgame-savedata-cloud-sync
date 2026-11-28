@@ -1,5 +1,5 @@
 import type { KnownOperationError } from '@savedata-sync/shared'
-import { isOperationError } from '@savedata-sync/shared'
+import { isOperationError, nonRetryableError } from '@savedata-sync/shared'
 
 /** 归档失败的错误：operationError 是脱敏后的错误，原始错误在 cause；清理失败另存在 cleanupError。 */
 export class ArchiveError extends Error {
@@ -9,7 +9,7 @@ export class ArchiveError extends Error {
   constructor(code: KnownOperationError['code'], message: string, cause?: unknown) {
     super(message, { cause })
     this.name = 'ArchiveError'
-    this.operationError = { code, message, canRetry: false }
+    this.operationError = nonRetryableError(code, message)
   }
 }
 

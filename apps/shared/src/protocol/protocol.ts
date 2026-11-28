@@ -44,6 +44,8 @@ export const HTTP_ERROR_STATUS = {
   'internal-error': 500,
   'cleanup-failed': 500,
   'result-unknown': 404,
+  unauthorized: 401,
+  'revision-conflict': 409,
 } as const satisfies Readonly<Record<OperationErrorCode, number | null>>
 
 /** 判断是不是 DevicePlatform 的取值。 */
