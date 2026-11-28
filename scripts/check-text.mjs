@@ -13,15 +13,18 @@ const ignoredDirectories = new Set([
   'build',
   'release',
   'coverage',
+  'cloud-data',
   // Cargo 的编译输出
   'target',
 ])
+const ignoredRelativeDirectories = new Set(['apps/cloud-server/data'])
 const textExtensions = new Set([
   '.ts',
   '.tsx',
   '.js',
   '.mjs',
   '.cjs',
+  '.sh',
   '.json',
   '.md',
   '.xml',
@@ -38,7 +41,14 @@ const textExtensions = new Set([
   '.rs',
   '.toml',
 ])
-const textNames = new Set(['.editorconfig', '.gitattributes', '.gitignore', '.npmrc', 'gradlew'])
+const textNames = new Set([
+  '.editorconfig',
+  '.gitattributes',
+  '.gitignore',
+  '.dockerignore',
+  '.npmrc',
+  'gradlew',
+])
 const decoder = new TextDecoder('utf-8', { fatal: true })
 const errors = []
 let checked = 0
@@ -57,7 +67,8 @@ function checkDirectory(directory) {
       continue
     }
     if (entry.isDirectory()) {
-      if (!ignoredDirectories.has(entry.name)) {
+      const relativeDir = relative(REPO_ROOT, path).replaceAll('\\', '/')
+      if (!ignoredDirectories.has(entry.name) && !ignoredRelativeDirectories.has(relativeDir)) {
         checkDirectory(path)
       }
       continue

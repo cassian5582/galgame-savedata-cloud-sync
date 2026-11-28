@@ -7,7 +7,7 @@ services:
     restart: unless-stopped
     # 建议仅绑定本机回环，由 Nginx、Caddy 或 Traefik 提供 HTTPS 反向代理。
     ports:
-      - '127.0.0.1:8787:8787'
+      - '${CLOUD_BIND_HOST:-127.0.0.1}:${CLOUD_HOST_PORT:-8787}:8787'
     env_file:
       - .env
     environment:
@@ -16,4 +16,4 @@ services:
       CLOUD_DATA_DIR: /data
       CLOUD_TRUST_PROXY: 'true'
     volumes:
-      - ./cloud-data:/data
+      - '${CLOUD_HOST_DATA_DIR:-./cloud-data}:/data'

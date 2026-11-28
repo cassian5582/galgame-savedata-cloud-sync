@@ -35,3 +35,17 @@ docs/design/
 
 # frida 附加脚本打包前的暂存文件
 scripts/device/frida/.staged-agent.js
+
+# 自托管云同步服务端本地数据与部署覆盖
+apps/cloud-server/cloud-data/
+apps/cloud-server/data/
+apps/cloud-server/docker-compose.override.yml
+
+# 其他系统、编辑器与本地工具目录
+Desktop.ini
+*.swp
+*.swo
+*~
+.cursor/
+.codex/
+.gemini/

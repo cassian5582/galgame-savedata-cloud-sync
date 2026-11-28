@@ -35,3 +35,7 @@ scripts/device/frida/.staged-agent.js
 
 # 兼容样本冻结后不改字节，排版也不动
 apps/desktop/test/fixtures/compat/
+
+# 自托管云同步服务端本地运行数据
+apps/cloud-server/cloud-data/
+apps/cloud-server/data/
