@@ -130,5 +130,6 @@ Java 源码都在 `apps/mobile/android/app/src/main/java/io/github/galgame/saved
 
 | 路径 | 作用 | 重要约定 |
 | --- | --- | --- |
-| `apps/switch/Makefile.host`、`test/core_tests.cpp` | 宿主机 C++17 核心层编译与单元测试入口 | `-std=c++17 -Wall -Wextra -Werror`，不依赖 `libnx` 或真机硬件 |
+| `apps/switch/Makefile.host`、`test/core_tests.cpp`、`test/platform_tests.cpp` | 宿主机 C++17 核心层与平台适配层编译及单元测试入口 | `-std=c++17 -Wall -Wextra -Werror`，不依赖 `libnx` 或真机硬件 |
 | `apps/switch/src/core/` | 云同步协议常量、SHA-256、JSON 编解码、名称判重与别名解析、安全路径校验、SHA-256 差异规划与 REST 客户端 | 不包含任何 Switch 平台头文件；写前备份与 `fsdevCommitDevice` 由平台层调用核心层计划完成 |
+| `apps/switch/src/platform/` | Switch 账号与已安装游戏枚举（`account` / `ns`）、`save:/` RAII 挂载/安全扫描/写前 SD 卡保护备份与原子状态持久化、`libcurl + mbedTLS` HTTPS 传输 | 在 `__SWITCH__` 下编译 `libnx` 与 `libcurl` 调用；宿主机测试禁用系统调用并验证暂存完整性校验与写前备份边界 |

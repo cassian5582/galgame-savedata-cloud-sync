@@ -20,8 +20,7 @@ tags: [工作包]
 
 | ID | 工作包 | 内容与完成标准 | 依赖 | 状态 |
 | --- | --- | --- | --- | --- |
-| WP-091 | `libnx` 平台适配层 | 实现 Switch 账号与已安装游戏枚举、`fsdevMountSaveData` 扫描/写前 SD 卡备份/提交，以及 `libcurl + mbedTLS` HTTPS 客户端；提供适配边界测试 | `ADR-0009` | planned |
-| WP-092 | Switch 原生手柄界面与交互主循环 | 实现 SDL2 原生手柄界面（连接配置检查、游戏与云端匹配列表、同步差异预览与双向同步、SD 卡与云端备份恢复）并完成全量构建 | `WP-091` | planned |
+| WP-092 | Switch 原生手柄界面与交互主循环 | 实现 SDL2 原生手柄界面（连接配置检查、游戏与云端匹配列表、同步差异预览与双向同步、SD 卡与云端备份恢复）并完成全量构建 | `ADR-0009` | planned |
 | WP-093 | Switch CI 自动编译与部署文档 | 新增 `.github/workflows/switch-build.yml`（`devkitpro/devkita64` 构建 `.nro`），补充 SD 卡部署与 Forwarder `.nsp` 使用说明，同步项目记忆 | `WP-092` | planned |
 
 ## 2. 项目补充规则

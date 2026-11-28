@@ -9,20 +9,30 @@ CORE_SRCS := \
 	src/core/sync_planner.cpp \
 	src/core/cloud_client.cpp
 
-TEST_BIN := $(BUILD_DIR)/core_tests
+PLATFORM_SRCS := \
+	src/platform/switch_library.cpp \
+	src/platform/switch_save_fs.cpp \
+	src/platform/curl_transport.cpp
+
+CORE_TEST_BIN := $(BUILD_DIR)/core_tests
+PLATFORM_TEST_BIN := $(BUILD_DIR)/platform_tests
 
 .PHONY: all test clean
 
-all: $(TEST_BIN)
+all: $(CORE_TEST_BIN) $(PLATFORM_TEST_BIN)
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
-$(TEST_BIN): $(CORE_SRCS) test/core_tests.cpp | $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) $(CORE_SRCS) test/core_tests.cpp -o $(TEST_BIN)
+$(CORE_TEST_BIN): $(CORE_SRCS) test/core_tests.cpp | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(CORE_SRCS) test/core_tests.cpp -o $(CORE_TEST_BIN)
 
-test: $(TEST_BIN)
-	./$(TEST_BIN)
+$(PLATFORM_TEST_BIN): $(CORE_SRCS) $(PLATFORM_SRCS) test/platform_tests.cpp | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(CORE_SRCS) $(PLATFORM_SRCS) test/platform_tests.cpp -o $(PLATFORM_TEST_BIN)
+
+test: $(CORE_TEST_BIN) $(PLATFORM_TEST_BIN)
+	./$(CORE_TEST_BIN)
+	./$(PLATFORM_TEST_BIN)
 
 clean:
 	rm -rf $(BUILD_DIR)
