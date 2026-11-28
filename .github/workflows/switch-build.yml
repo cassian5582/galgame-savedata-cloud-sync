@@ -1,0 +1,55 @@
+name: Switch build
+
+on:
+  push:
+    paths:
+      - 'apps/switch/**'
+      - '.github/workflows/switch-build.yml'
+  pull_request:
+    paths:
+      - 'apps/switch/**'
+      - '.github/workflows/switch-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run Switch C++17 host tests
+        run: |
+          make -C apps/switch -f Makefile.host CXX=g++ test
+          g++ -std=c++17 -Wall -Wextra -Werror -fsyntax-only -Iapps/switch/src apps/switch/src/main.cpp
+
+  build-nro:
+    needs: host-tests
+    runs-on: ubuntu-22.04
+    container:
+      image: devkitpro/devkita64:latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Switch portlibs
+        run: |
+          dkp-pacman -Syu --noconfirm \
+            switch-sdl2 \
+            switch-sdl2_ttf \
+            switch-curl \
+            switch-mbedtls \
+            switch-zlib \
+            switch-freetype \
+            switch-bzip2 \
+            switch-libpng \
+            switch-harfbuzz
+      - name: Build Switch .nro
+        run: |
+          make -C apps/switch
+          test -f apps/switch/galgame-cloud-sync.nro
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: galgame-cloud-sync-switch-nro
+          path: apps/switch/galgame-cloud-sync.nro
+          if-no-files-found: error
+          retention-days: 7

@@ -18,6 +18,7 @@
 - [Android 构建与调试](#android-构建与调试)
   - [用 Chrome 检查页面](#用-chrome-检查页面)
   - [加载电脑上的开发服务器](#加载电脑上的开发服务器)
+- [Switch 客户端构建](#switch-客户端构建)
 - [真机调试工具](#真机调试工具)
   - [诊断与故障注入](#诊断与故障注入)
   - [frida](#frida)
@@ -142,6 +143,8 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profil
 | `apps/shared` | 两端共用的通信协议、数据模型、校验规则与纯展示组件 |
 | `apps/desktop` | 桌面端（Windows、Linux）：Tauri 宿主（`src-tauri`）、Node 后端 sidecar 与 React 界面 |
 | `apps/mobile` | 移动端：React 前端页面及 `android/` 下的 Capacitor 原生工程 |
+| `apps/cloud-server` | 自托管云同步服务端：基于 REST v1 的存档快照、事务上传与云端备份轮换服务 |
+| `apps/switch` | Switch 大气层原生客户端：C++17 核心引擎、`libnx` + `libcurl` 平台层与 SDL2 手柄界面 |
 | `scripts` | 检查、构建、版本号计算与安全审计脚本；`scripts/device` 为真机调试工具 |
 | `.project-memory` | 需求、架构、接口约定、决策、计划与测试记录 |
 
@@ -215,6 +218,26 @@ node scripts/device/device.mjs unreverse
 ```
 
 `pnpm android:build --release` 会自动重同步配置并使用内置页面。若直接通过 Gradle 或 Android Studio 打 release 包且报 `capacitor.config.json` 含 `server.url`，先运行 `pnpm android:sync`。
+
+## Switch 客户端构建
+
+`apps/switch/` 包含两部分构建配置：
+
+- **宿主机单元测试**（无需 devkitPro 工具链）：在本地使用 `clang++` 或 `g++` 编译运行 C++17 核心逻辑、存储边界与界面控制器测试：
+
+```bash
+make -C apps/switch -f Makefile.host test
+```
+
+- **构建 Switch `.nro`（`devkitpro/devkita64` 容器）**：本地存在 Docker 时可直接拉取官方容器安装所需 portlibs 并编译 `apps/switch/galgame-cloud-sync.nro`：
+
+```bash
+docker run --rm -v "$(pwd):/work" -w /work devkitpro/devkita64:latest bash -lc "\
+  dkp-pacman -Syu --noconfirm switch-sdl2 switch-sdl2_ttf switch-curl switch-mbedtls switch-zlib switch-freetype switch-bzip2 switch-libpng switch-harfbuzz && \
+  make -C apps/switch"
+```
+
+- **GitHub Actions 构建**：[switch-build.yml](../.github/workflows/switch-build.yml) 会在改动 `apps/switch/**` 后运行宿主机单测，并在 `devkitpro/devkita64` 容器中生成 `galgame-cloud-sync.nro` 上传为 Workflow Artifact（仓库与流水线不涉及任何主机私钥，Forwarder `.nsp` 需使用者在本地自封装）。
 
 ## 真机调试工具
 

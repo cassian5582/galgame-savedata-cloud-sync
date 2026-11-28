@@ -11,3 +11,4 @@ tags: [测试缺口]
 
 | 缺口 | 风险 | 怎样补 | 状态 |
 | --- | --- | --- | --- |
+| Switch `.nro` 容器构建与 Atmosphère 真机验收 | `devkitA64 + libnx` API 链接兼容性、`account` / `ns` 列表、`fsdevMountSaveData` / `fsdevCommitDevice`、`libcurl` + `cacert.pem` TLS 及 SDL2 中文共享字体真机渲染尚未运行验证 | 推送后检查 `.github/workflows/switch-build.yml` 产物，并在已破解 Atmosphère 真机实测读取、上传、写前备份与恢复 | open |

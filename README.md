@@ -54,6 +54,15 @@ Windows、Linux 与 Android 的局域网存档同步工具
 
 **deb 安装包**：执行 `sudo apt install ./SavedataSync-<版本>-linux-amd64.deb` 安装，会自动安装所需系统组件。
 
+### Nintendo Switch（大气层）运行说明
+
+Switch 端通过自托管云服务器与桌面端同步存档。程序本体以开源 `.nro` 形式提供，从 GitHub Actions 的 `switch-build` 工作流 Artifact 下载或自行使用 `devkitpro/devkita64` 容器编译后按如下方式放到 SD 卡：
+
+- **程序与证书**：将 `galgame-cloud-sync.nro` 与 Mozilla CA 根证书文件 `cacert.pem` 放入 `sdmc:/switch/galgame-cloud-sync/`。
+- **服务器与别名配置**：新建 `sdmc:/config/galgame-cloud-sync/config.json`，填写 `serverName`、`baseUrl`（例如 `https://<SERVER_IP>:8443`）与 `token`（`<CLOUD_API_TOKEN>`）；当 Switch 版游戏名称与电脑端目录名不一致时，可在 `titleAliases` 中填写 `"<16位TitleID>": "<云端游戏名称>"` 完成同名匹配。
+- **启动方式**：在 Atmosphère（大气层）系统下通过 Homebrew Menu（相册或按住 R 键标题覆盖进入）启动；如需在主界面展示独立图标，可使用本地 Forwarder 工具指向 `sdmc:/switch/galgame-cloud-sync/galgame-cloud-sync.nro` 自行封装 `.nsp`（仓库与流水线不包含任何主机密钥）。
+- **常用按键与写入保护**：列表页按 `A` 查看详情、`Y` 刷新云端、`R` 查看日志、`+` 退出；详情页按 `X` 上传、`Y` 下载并覆盖 `save:/`、`L` 开关删除多余文件、`R` 浏览备份。下载或恢复写入 `save:/` 前会在 `sdmc:/config/galgame-cloud-sync/backups/<titleId>/<timestamp>/` 自动生成保护备份。
+
 ### 便携模式
 
 **默认不启用**：Windows 免安装版与 Linux AppImage 默认与安装版共用系统用户目录，并不会把数据存放在程序目录内。

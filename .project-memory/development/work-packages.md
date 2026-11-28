@@ -20,7 +20,6 @@ tags: [工作包]
 
 | ID | 工作包 | 内容与完成标准 | 依赖 | 状态 |
 | --- | --- | --- | --- | --- |
-| WP-093 | Switch CI 自动编译与部署文档 | 新增 `.github/workflows/switch-build.yml`（`devkitpro/devkita64` 构建 `.nro`），补充 SD 卡部署与 Forwarder `.nsp` 使用说明，同步项目记忆 | `ADR-0009` | planned |
 
 ## 2. 项目补充规则
 

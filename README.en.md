@@ -56,6 +56,15 @@ Download the package for your system from [GitHub Releases](https://github.com/L
 
 **deb package**: Install with `sudo apt install ./SavedataSync-<version>-linux-amd64.deb`, which installs the required system dependencies automatically.
 
+### Nintendo Switch (Atmosphère) Notes
+
+The Switch client syncs saves with desktop devices through the self-hosted cloud server. Download `galgame-cloud-sync.nro` from the `switch-build` GitHub Actions artifact or compile it locally with `devkitpro/devkita64`:
+
+- **Binary and CA certificates**: Place `galgame-cloud-sync.nro` and a Mozilla `cacert.pem` bundle inside `sdmc:/switch/galgame-cloud-sync/`.
+- **Server and title aliases**: Create `sdmc:/config/galgame-cloud-sync/config.json` with `serverName`, `baseUrl` (for example `https://<SERVER_IP>:8443`), and `token` (`<CLOUD_API_TOKEN>`). Use `titleAliases` (`"<16-char Title ID>": "<Cloud Game Name>"`) when the Switch title differs from the desktop game name.
+- **Launch & optional Forwarder `.nsp`**: Launch from the Homebrew Menu in Atmosphère (Album or title-override). If you want a Home Menu shortcut icon, wrap a local Forwarder `.nsp` pointing to `sdmc:/switch/galgame-cloud-sync/galgame-cloud-sync.nro` using your own console keys (no proprietary keys are stored in this repository or CI).
+- **Controls & safety backups**: Press `A` to inspect, `Y` to refresh, `R` for logs/backups, `X` to upload, `Y` on details to download, `L` to toggle deleting extra files, and `+` to exit. Before modifying `save:/`, a protective backup is saved under `sdmc:/config/galgame-cloud-sync/backups/<titleId>/<timestamp>/`.
+
 ### Portable Mode
 
 **Disabled by default**: Both the Windows portable build and the Linux AppImage share the system user data directory with the installed builds by default and do not store data in the program directory.

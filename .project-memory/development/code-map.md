@@ -135,3 +135,4 @@ Java 源码都在 `apps/mobile/android/app/src/main/java/io/github/galgame/saved
 | `apps/switch/src/core/` | 云同步协议常量、SHA-256、JSON 编解码、名称判重与别名解析、安全路径校验、SHA-256 差异规划与 REST 客户端 | 不包含任何 Switch 平台头文件；写前备份与 `fsdevCommitDevice` 由平台层调用核心层计划完成 |
 | `apps/switch/src/platform/` | Switch 账号与已安装游戏枚举（`account` / `ns`）、`save:/` RAII 挂载/安全扫描/写前 SD 卡保护备份与原子状态持久化、`libcurl + mbedTLS` HTTPS 传输 | 在 `__SWITCH__` 下编译 `libnx` 与 `libcurl` 调用；宿主机测试禁用系统调用并验证暂存完整性校验与写前备份边界 |
 | `apps/switch/src/ui/`、`apps/switch/src/main.cpp` | 状态编排控制器（`AppController`）、SDL2 + `SDL2_ttf` 原生 1280x720 手柄界面与服务生命周期入口 | `AppController` 无图形与系统库依赖；物理主机测试后待大气层真机验收 |
+| `.github/workflows/switch-build.yml` | Switch `.nro` 自动构建与宿主机单元测试工作流 | 使用 `devkitpro/devkita64` 容器安装 Switch portlibs 编译 `.nro` 并上传 Artifact |
