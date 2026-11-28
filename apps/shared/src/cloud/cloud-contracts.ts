@@ -46,6 +46,10 @@ export const CLOUD_LIMITS = Object.freeze({
   maxNameLength: 128,
   maxUrlLength: 512,
   maxTokenLength: 512,
+  maxEmailLength: 254,
+  minPasswordLength: 8,
+  maxPasswordLength: 128,
+  verificationCodeLength: 6,
   maxPosterBytes: 4 * 1024 * 1024,
   transactionLifetimeMs: 30 * 60 * 1000,
   defaultBackupKeepCount: DEFAULT_BACKUP_KEEP_COUNT,
@@ -80,7 +84,75 @@ export const CLOUD_ROUTES = {
   backup: '/api/v1/games/{gameId}/backups/{backupId}',
   backupFiles: '/api/v1/games/{gameId}/backups/{backupId}/files',
   backupRestore: '/api/v1/games/{gameId}/backups/{backupId}/restore',
+  authSendCode: '/api/v1/auth/send-code',
+  authRegister: '/api/v1/auth/register',
+  authLogin: '/api/v1/auth/login',
+  authLogout: '/api/v1/auth/logout',
+  authResetPassword: '/api/v1/auth/reset-password',
+  accountMe: '/api/v1/account/me',
 } as const
+
+/** 云服务端认证模式：自托管静态令牌或官方多用户账号。 */
+export type CloudAuthMode = 'token' | 'account'
+
+/** 邮箱验证码用途。 */
+export type CloudVerificationPurpose = 'register' | 'reset-password'
+
+/** 云端账号基本信息。 */
+export interface CloudAccountSummary {
+  readonly userId: string
+  readonly email: string
+  readonly createdAt: number
+}
+
+/** 账号下载出网流量统计（按 UTC 自然月与累计统计）。 */
+export interface CloudTrafficUsage {
+  readonly monthKey: string
+  readonly monthlyDownloadedBytes: number
+  readonly totalDownloadedBytes: number
+  /** 当月下载配额上限（字节）；未限制时为 null。 */
+  readonly monthlyQuotaBytes: number | null
+}
+
+/** 当前登录账号与下载流量摘要。 */
+export interface CloudAccountProfile {
+  readonly account: CloudAccountSummary
+  readonly usage: CloudTrafficUsage
+}
+
+/** 发送邮箱验证码请求体。 */
+export interface CloudSendCodeRequest {
+  readonly email: string
+  readonly purpose: CloudVerificationPurpose
+}
+
+/** 邮箱注册请求体。 */
+export interface CloudRegisterRequest {
+  readonly email: string
+  readonly password: string
+  readonly verificationCode: string
+}
+
+/** 邮箱密码登录请求体。 */
+export interface CloudLoginRequest {
+  readonly email: string
+  readonly password: string
+}
+
+/** 邮箱验证码重置密码请求体。 */
+export interface CloudResetPasswordRequest {
+  readonly email: string
+  readonly verificationCode: string
+  readonly newPassword: string
+}
+
+/** 注册或登录成功返回的新个人会话令牌与用量快照。 */
+export interface CloudAuthSessionResult {
+  readonly token: string
+  readonly expiresAt: number
+  readonly account: CloudAccountSummary
+  readonly usage: CloudTrafficUsage
+}
 
 /** 云同步方向：本机上传到云端，或从云端下载到本机。 */
 export type CloudSyncDirection = 'local-to-cloud' | 'cloud-to-local'
@@ -103,6 +175,8 @@ export interface CloudHealthInfo {
   readonly serverName: string
   readonly limits: CloudServerLimits
   readonly backupKeepCount: number
+  readonly authMode?: CloudAuthMode
+  readonly isEmailVerificationRequired?: boolean
 }
 
 /** 云端游戏列表中的单个游戏摘要。 */
@@ -198,6 +272,9 @@ export interface SavedCloudServer {
   /** 最近一次健康检查返回的稳定服务端 ID；未连通时为 null。 */
   readonly serverId: string | null
   readonly createdAt: number
+  readonly isOfficial?: boolean
+  readonly authMode?: CloudAuthMode
+  readonly accountEmail?: string | null
 }
 
 /** 本机游戏与云端游戏之间的关联。 */

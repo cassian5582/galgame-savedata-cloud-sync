@@ -24,6 +24,10 @@ import {
   CLOUD_SERVERS_SCHEMA_VERSION,
 } from './cloud-contracts.ts'
 import type {
+  CloudAccountProfile,
+  CloudAccountSummary,
+  CloudAuthMode,
+  CloudAuthSessionResult,
   CloudBackupList,
   CloudBackupRestoreRequest,
   CloudBackupRestoreResult,
@@ -33,12 +37,18 @@ import type {
   CloudGameSnapshot,
   CloudGameSummary,
   CloudHealthInfo,
+  CloudLoginRequest,
+  CloudRegisterRequest,
+  CloudResetPasswordRequest,
   CloudSecretsConfig,
+  CloudSendCodeRequest,
   CloudServerLimits,
   CloudServersConfig,
+  CloudTrafficUsage,
   CloudTransactionCommitResult,
   CloudTransactionCreated,
   CloudUploadFileSpec,
+  CloudVerificationPurpose,
   SavedCloudServer,
 } from './cloud-contracts.ts'
 import { normalizeCloudBaseUrl } from './cloud-url.ts'
@@ -133,21 +143,174 @@ export function isCloudServerLimits(value: unknown): value is CloudServerLimits 
   )
 }
 
+function hasShapeWithOptional(
+  value: unknown,
+  requiredKeys: readonly string[],
+  optionalKeys: readonly string[],
+): value is Record<string, unknown> {
+  if (!isRecord(value)) {
+    return false
+  }
+  const keys = Object.keys(value)
+  if (
+    keys.length < requiredKeys.length ||
+    keys.length > requiredKeys.length + optionalKeys.length
+  ) {
+    return false
+  }
+  const allowed = new Set([...requiredKeys, ...optionalKeys])
+  return (
+    requiredKeys.every((key) => Object.hasOwn(value, key)) && keys.every((key) => allowed.has(key))
+  )
+}
+
+/** 校验云服务端认证模式。 */
+export function isCloudAuthMode(value: unknown): value is CloudAuthMode {
+  return value === 'token' || value === 'account'
+}
+
+/** 校验邮箱验证码用途。 */
+export function isCloudVerificationPurpose(value: unknown): value is CloudVerificationPurpose {
+  return value === 'register' || value === 'reset-password'
+}
+
+/** 校验用户邮箱格式与长度。 */
+export function isCloudEmail(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value === value.trim() &&
+    value.length > 0 &&
+    value.length <= CLOUD_LIMITS.maxEmailLength &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
+  )
+}
+
+/** 校验账号密码长度与有效 Unicode 范围。 */
+export function isCloudPassword(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length >= CLOUD_LIMITS.minPasswordLength &&
+    value.length <= CLOUD_LIMITS.maxPasswordLength &&
+    !/[\uD800-\uDFFF]/u.test(value)
+  )
+}
+
+/** 校验数字邮箱验证码格式（长度为 `CLOUD_LIMITS.verificationCodeLength`）。 */
+export function isCloudVerificationCode(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length === CLOUD_LIMITS.verificationCodeLength &&
+    /^\d+$/.test(value)
+  )
+}
+
+function isCloudMonthKey(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d{2}$/.test(value)
+}
+
 /** 校验云服务端健康检查响应。 */
 export function isCloudHealthInfo(value: unknown): value is CloudHealthInfo {
   return (
-    hasShape(value, [
-      'cloudProtocolVersion',
-      'serverId',
-      'serverName',
-      'limits',
-      'backupKeepCount',
-    ]) &&
+    hasShapeWithOptional(
+      value,
+      ['cloudProtocolVersion', 'serverId', 'serverName', 'limits', 'backupKeepCount'],
+      ['authMode', 'isEmailVerificationRequired'],
+    ) &&
     value.cloudProtocolVersion === CLOUD_PROTOCOL_VERSION &&
     isOpaqueId(value.serverId) &&
     isCloudName(value.serverName) &&
     isCloudServerLimits(value.limits) &&
-    isBackupKeepCount(value.backupKeepCount)
+    isBackupKeepCount(value.backupKeepCount) &&
+    (value.authMode === undefined || isCloudAuthMode(value.authMode)) &&
+    (value.isEmailVerificationRequired === undefined ||
+      typeof value.isEmailVerificationRequired === 'boolean')
+  )
+}
+
+/** 校验云端账号基本信息。 */
+export function isCloudAccountSummary(value: unknown): value is CloudAccountSummary {
+  return (
+    hasShape(value, ['userId', 'email', 'createdAt']) &&
+    isOpaqueId(value.userId) &&
+    isCloudEmail(value.email) &&
+    isTimestamp(value.createdAt)
+  )
+}
+
+/** 校验账号下载出网流量统计结构。 */
+export function isCloudTrafficUsage(value: unknown): value is CloudTrafficUsage {
+  return (
+    hasShape(value, [
+      'monthKey',
+      'monthlyDownloadedBytes',
+      'totalDownloadedBytes',
+      'monthlyQuotaBytes',
+    ]) &&
+    isCloudMonthKey(value.monthKey) &&
+    isByteCount(value.monthlyDownloadedBytes) &&
+    isByteCount(value.totalDownloadedBytes) &&
+    isNullable(value.monthlyQuotaBytes, isByteCount)
+  )
+}
+
+/** 校验账号资料与流量响应。 */
+export function isCloudAccountProfile(value: unknown): value is CloudAccountProfile {
+  return (
+    hasShape(value, ['account', 'usage']) &&
+    isCloudAccountSummary(value.account) &&
+    isCloudTrafficUsage(value.usage)
+  )
+}
+
+/** 校验登录或注册会话结果。 */
+export function isCloudAuthSessionResult(value: unknown): value is CloudAuthSessionResult {
+  return (
+    hasShape(value, ['token', 'expiresAt', 'account', 'usage']) &&
+    typeof value.token === 'string' &&
+    value.token.trim().length > 0 &&
+    value.token === value.token.trim() &&
+    value.token.length <= CLOUD_LIMITS.maxTokenLength &&
+    isTimestamp(value.expiresAt) &&
+    isCloudAccountSummary(value.account) &&
+    isCloudTrafficUsage(value.usage)
+  )
+}
+
+/** 校验发送邮箱验证码请求体。 */
+export function isCloudSendCodeRequest(value: unknown): value is CloudSendCodeRequest {
+  return (
+    hasShape(value, ['email', 'purpose']) &&
+    isCloudEmail(value.email) &&
+    isCloudVerificationPurpose(value.purpose)
+  )
+}
+
+/** 校验邮箱注册请求体。 */
+export function isCloudRegisterRequest(value: unknown): value is CloudRegisterRequest {
+  return (
+    hasShape(value, ['email', 'password', 'verificationCode']) &&
+    isCloudEmail(value.email) &&
+    isCloudPassword(value.password) &&
+    (value.verificationCode === '' || isCloudVerificationCode(value.verificationCode))
+  )
+}
+
+/** 校验邮箱登录请求体。 */
+export function isCloudLoginRequest(value: unknown): value is CloudLoginRequest {
+  return (
+    hasShape(value, ['email', 'password']) &&
+    isCloudEmail(value.email) &&
+    isCloudPassword(value.password)
+  )
+}
+
+/** 校验重置密码请求体。 */
+export function isCloudResetPasswordRequest(value: unknown): value is CloudResetPasswordRequest {
+  return (
+    hasShape(value, ['email', 'verificationCode', 'newPassword']) &&
+    isCloudEmail(value.email) &&
+    isCloudVerificationCode(value.verificationCode) &&
+    isCloudPassword(value.newPassword)
   )
 }
 
@@ -346,12 +509,19 @@ export function isCloudBackupRestoreResult(value: unknown): value is CloudBackup
 /** 校验单台已保存云服务器配置。 */
 export function isSavedCloudServer(value: unknown): value is SavedCloudServer {
   return (
-    hasShape(value, ['id', 'name', 'baseUrl', 'serverId', 'createdAt']) &&
+    hasShapeWithOptional(
+      value,
+      ['id', 'name', 'baseUrl', 'serverId', 'createdAt'],
+      ['isOfficial', 'authMode', 'accountEmail'],
+    ) &&
     isOpaqueId(value.id) &&
     isCloudName(value.name) &&
     isNormalizedCloudUrl(value.baseUrl) &&
     isNullable(value.serverId, isOpaqueId) &&
-    isTimestamp(value.createdAt)
+    isTimestamp(value.createdAt) &&
+    (value.isOfficial === undefined || typeof value.isOfficial === 'boolean') &&
+    (value.authMode === undefined || isCloudAuthMode(value.authMode)) &&
+    (value.accountEmail === undefined || isNullable(value.accountEmail, isCloudEmail))
   )
 }
 

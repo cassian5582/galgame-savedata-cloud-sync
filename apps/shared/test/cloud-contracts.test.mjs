@@ -6,19 +6,25 @@ import {
   CLOUD_SECRETS_SCHEMA_VERSION,
   CLOUD_SERVERS_SCHEMA_VERSION,
   HTTP_ERROR_STATUS,
+  OFFICIAL_CLOUD_SERVER_NAME,
+  OFFICIAL_CLOUD_SERVER_URL,
   OperationFailure,
   SYNC_SCHEMA_VERSION,
   decodeCloudRelativePath,
   emptyCloudSecretsConfig,
   emptyCloudServersConfig,
   encodeCloudRelativePath,
+  isCloudAccountProfile,
+  isCloudAuthSessionResult,
   isCloudCreateTransactionRequest,
   isCloudHealthInfo,
+  isCloudRegisterRequest,
   isCloudRelativePath,
   isCloudSecretsConfig,
   isCloudServersConfig,
   isInsecureCloudUrl,
   isLocalOrPrivateCloudUrl,
+  isOfficialCloudServerUrl,
   isOperationError,
   normalizeCloudBaseUrl,
 } from '../src/index.ts'
@@ -209,4 +215,87 @@ test('云配置与凭据守卫拒绝悬空引用、重复 ID 与空白令牌', (
     }),
     false,
   )
+})
+
+test('官方服务器契约、账号请求与下载流量守卫校验正确', () => {
+  assert.equal(OFFICIAL_CLOUD_SERVER_NAME, '官方服务器')
+  assert.equal(isOfficialCloudServerUrl(OFFICIAL_CLOUD_SERVER_URL), true)
+  assert.equal(isOfficialCloudServerUrl(`${OFFICIAL_CLOUD_SERVER_URL}/`), true)
+  assert.equal(isOfficialCloudServerUrl('https://other.example.com:8443'), false)
+
+  const accountHealth = {
+    cloudProtocolVersion: CLOUD_PROTOCOL_VERSION,
+    serverId: 'official-srv',
+    serverName: OFFICIAL_CLOUD_SERVER_NAME,
+    backupKeepCount: CLOUD_LIMITS.defaultBackupKeepCount,
+    authMode: 'account',
+    isEmailVerificationRequired: true,
+    limits: {
+      maxFiles: CLOUD_LIMITS.maxFiles,
+      maxFileBytes: CLOUD_LIMITS.maxFileBytes,
+      maxTotalFileBytes: CLOUD_LIMITS.maxTotalFileBytes,
+      maxJsonBytes: CLOUD_LIMITS.maxJsonBytes,
+      maxPosterBytes: CLOUD_LIMITS.maxPosterBytes,
+      transactionLifetimeMs: CLOUD_LIMITS.transactionLifetimeMs,
+      defaultBackupKeepCount: CLOUD_LIMITS.defaultBackupKeepCount,
+    },
+  }
+  assert.equal(isCloudHealthInfo(accountHealth), true)
+
+  const profile = {
+    account: {
+      userId: 'user-1',
+      email: 'player@example.com',
+      createdAt: 1_700_000_000_000,
+    },
+    usage: {
+      monthKey: '2026-11',
+      monthlyDownloadedBytes: 4096,
+      totalDownloadedBytes: 8192,
+      monthlyQuotaBytes: null,
+    },
+  }
+  assert.equal(isCloudAccountProfile(profile), true)
+  assert.equal(
+    isCloudAuthSessionResult({
+      ...profile,
+      token: 'session-token-1234',
+      expiresAt: 1_702_592_000_000,
+    }),
+    true,
+  )
+  assert.equal(
+    isCloudRegisterRequest({
+      email: 'player@example.com',
+      password: 'password123',
+      verificationCode: '123456',
+    }),
+    true,
+  )
+  assert.equal(
+    isCloudRegisterRequest({
+      email: 'bad-email',
+      password: '123',
+      verificationCode: 'abc',
+    }),
+    false,
+  )
+
+  const officialConfig = {
+    schemaVersion: CLOUD_SERVERS_SCHEMA_VERSION,
+    servers: [
+      {
+        id: 'official-cloud-server',
+        name: OFFICIAL_CLOUD_SERVER_NAME,
+        baseUrl: OFFICIAL_CLOUD_SERVER_URL,
+        serverId: 'official-srv',
+        createdAt: 1_700_000_000_000,
+        isOfficial: true,
+        authMode: 'account',
+        accountEmail: 'player@example.com',
+      },
+    ],
+    bindings: [],
+  }
+  assert.equal(isCloudServersConfig(officialConfig), true)
 })

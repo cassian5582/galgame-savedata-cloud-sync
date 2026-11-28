@@ -18,9 +18,10 @@ tags: [模块状态, 开发进度]
 
 | 模块 | 状态 | 负责人 | 相关文件 | 边界与风险 | 下一步 |
 | --- | --- | --- | --- | --- | --- |
-| 云同步服务端 | done | 维护者 | `apps/cloud-server/` | 独立于局域网直连，见 [ADR-0008](../decisions/ADR-0008-cloud-sync-server.md) 与 [云同步服务端与接口约定](../architecture/cloud-sync.md)；Docker 容器构建尚未在装有 Docker 的环境实测 | 待与桌面端联调时补充容器实测 |
-| 桌面端云同步 | done | 维护者 | `apps/desktop/src/backend/cloud-*.ts`、`apps/desktop/src/bridge/cloud-bridge.ts`、`apps/desktop/src/renderer/src/features/cloud/` | 独立存储云配置与凭据，不修改局域网协议和 `LibraryConfig`；后端与界面已实现并通过全仓编译、lint 与双机回环集成测试，Windows/Linux Tauri 图形界面尚未人工启动联调 | 待在装有 Docker 与桌面图形环境的机器上补充实际界面联调验收 |
-| Switch 大气层客户端 | done | 维护者 | `apps/switch/`、`.github/workflows/switch-build.yml` | 原生 C++17 `.nro` 客户端对接 `apps/cloud-server` REST v1；核心逻辑、平台安全边界与状态控制器通过宿主机单测；`devkitpro/devkita64` 容器编译 `.nro` 与 Horizon OS 真机功能尚未实际运行 | 待运行 CI 首次生成 `.nro` 并在大气层真机验收 |
+| 云同步服务端 | active | 维护者 | `apps/cloud-server/` | 独立于局域网直连，扩展 [ADR-0010](../decisions/ADR-0010-official-server-accounts-and-usage.md) 多用户账号、SMTPS 发信与下载出网流量统计；Docker 容器构建尚未实测 | 实现 `account` 模式账号与流量账本及证书生成脚本 |
+| 桌面端云同步 | active | 维护者 | `apps/desktop/src/backend/cloud-*.ts`、`apps/desktop/src/bridge/cloud-bridge.ts`、`apps/desktop/src/renderer/src/features/cloud/` | 支持自托管与官方服务器入口；Windows / Linux 共用源码，尚待接入官方服务器、内置公钥与流量显示 | 对接 `account` 模式登录注册与下载流量展示 |
+| Android 端云同步与游戏库 | active | 维护者 | `apps/mobile/` | 目前仅含局域网同步；按 [ADR-0008](../decisions/ADR-0008-cloud-sync-server.md) 与 [ADR-0010](../decisions/ADR-0010-official-server-accounts-and-usage.md) 补齐云同步、官方服务器与游戏唯一性排序 | 实现 Java 云客户端插件与移动端页面 |
+| Switch 大气层客户端 | done | 维护者 | `apps/switch/`、`.github/workflows/switch-build.yml` | 原生 C++17 `.nro` 客户端对接 `apps/cloud-server` REST v1；待同步支持官方服务器入口与流量展示后并在真机验收 | 跟进官方账号登录与流量展示并在容器/真机验收 |
 
 ## 2. 状态说明
 

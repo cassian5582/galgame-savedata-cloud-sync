@@ -2,7 +2,7 @@
 doc_type: work-packages
 status: active
 id_prefix: WP
-id_high_water: 93
+id_high_water: 98
 updated: 2026-11-28
 tags: [工作包]
 ---
@@ -20,6 +20,10 @@ tags: [工作包]
 
 | ID | 工作包 | 内容与完成标准 | 依赖 | 状态 |
 | --- | --- | --- | --- | --- |
+| WP-095 | 云服务端账号与下载流量计费 | 实现 `apps/cloud-server` 双 `authMode`、邮箱验证码注册/登录/改密、SMTPS 465 发信、`users/<userId>/` 会话隔离、下载出网流量账本与自签证书脚本；通过服务端与多用户隔离测试 | `ADR-0010` | planned |
+| WP-096 | 桌面端官方服务器与账号页面 | 在桌面端（Windows / Linux）接入“官方服务器”快捷添加、仅官方入口信任内置 CA 公钥、邮箱登录/注册/改密流程与已使用下载流量展示；通过宿主机测试与全仓检查 | `WP-095` | planned |
+| WP-097 | Android 端云同步与游戏库更新 | 补齐 Android 端游戏名称唯一性校验与排序、Java 原生云同步与官方自签证书信任插件、移动端云同步/官方登录/流量展示界面及双端规则对齐测试 | `WP-095` | planned |
+| WP-098 | Switch 端官方服务器与流量支持 | 更新 Switch C++ 核心与 `libcurl` 平台层、手柄界面，支持官方服务器内置入口、账号邮箱登录、下载流量展示及跨端联调测试 | `WP-095` | planned |
 
 ## 2. 项目补充规则
 
