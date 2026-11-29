@@ -68,13 +68,14 @@ sdmc:/
             └── <timestamp>/        # 每次覆盖或恢复 save:/ 前生成的 SD 卡本地保护备份
 ```
 
-`config.json` 示例（密钥使用占位符，不打印进屏幕日志）：
+`config.json` 示例（密钥使用占位符，不打印进屏幕日志；`caCertPath` 与 `titleAliases` 为可选项，未填写 `caCertPath` 时默认回落到 `sdmc:/switch/galgame-cloud-sync/cacert.pem`）：
 
 ```json
 {
   "serverName": "My Cloud Server",
   "baseUrl": "https://<SERVER_IP>:8443",
   "token": "<CLOUD_API_TOKEN>",
+  "caCertPath": "sdmc:/switch/galgame-cloud-sync/cacert.pem",
   "titleAliases": {
     "0100XXXXXXXXXXXX": "PC 同名游戏名称"
   }
@@ -98,7 +99,7 @@ sdmc:/
 
 ## 5. REST 接口对接与差异策略
 
-- **接口复用**：完全复用 [云同步服务端与接口约定](cloud-sync.md#4-rest-接口约定) 中的 `/api/v1/health`、`/api/v1/games*`、`/transactions*`、`/files` 与 `/backups*` 接口；请求头携带 `Authorization: Bearer <token>`，并校验响应头协议版本 `CLOUD_PROTOCOL_VERSION`。
+- **接口复用**：完全复用 [云同步服务端与接口约定](cloud-sync.md#4-rest-接口约定) 中的 `/api/v1/health`、`/api/v1/games*`、`/transactions*`、`/files` 与 `/backups*` 接口；请求头携带 `Authorization: Bearer <token>` 与 `X-Cloud-Platform: switch`，并校验响应头协议版本 `CLOUD_PROTOCOL_VERSION`。详情页只读展示云端游戏绑定的转换工具状态，并在上传或回滚后记录转换结果。
 - **路径校验**：相对路径统一按共享规则校验（拒绝 `.`、`..`、控制字符、Windows 保留名与尾部空格/点），保障 Switch 导出的文件在 Windows / Linux 上可直接写入。
 - **不依赖 `save:/` `mtime`**：下载写入 `save:/` 后将云端文件元信息（`revision`、`sha256`、`modifiedAt`）记录在 `state.json`；后续比对时优先比较本地实测 `sha256` 与云端各文件 SHA-256（或通过服务端 `/files` / 下载前校验与事务清单比对），避免因系统时钟或文件系统不支持 `utimes` 引发误判。
 

@@ -2,6 +2,9 @@ import {
   CLOUD_LIMITS,
   isCloudBackupList,
   isCloudBackupRestoreResult,
+  isCloudConversionOutcome,
+  isCloudConverterCatalog,
+  isCloudConverterId,
   isCloudGameBinding,
   isCloudHealthInfo,
   isCloudRevision,
@@ -18,6 +21,8 @@ import {
 import type {
   CloudBackupList,
   CloudBackupRestoreResult,
+  CloudConversionOutcome,
+  CloudConverterCatalog,
   CloudGameSummary,
   CloudHealthInfo,
   CloudServerView,
@@ -117,6 +122,7 @@ export interface CloudSyncJobState {
   readonly resultRevision: number | null
   readonly cloudBackupId: string | null
   readonly localBackupId: string | null
+  readonly conversion: CloudConversionOutcome | null
   readonly error: OperationError | null
   readonly cleanupError: OperationError | null
   readonly updatedAt: number
@@ -134,6 +140,10 @@ export interface DesktopCloudApi {
   removeServer(serverConfigId: string): Promise<OperationResult<CloudStoreSnapshot>>
   /** 测试云服务器健康检查与鉴权是否可用。 */
   testServer(input: TestCloudServerInput): Promise<OperationResult<CloudServerTestResult>>
+  /** 列出指定云服务器上的可用存档转换工具目录。 */
+  listConverters(serverConfigId: string): Promise<OperationResult<CloudConverterCatalog>>
+  /** 触发云服务器从配置仓库更新存档转换工具。 */
+  updateConverters(serverConfigId: string): Promise<OperationResult<CloudConverterCatalog>>
   /** 列出指定云服务器上的游戏列表。 */
   listGames(serverConfigId: string): Promise<OperationResult<readonly CloudGameSummary[]>>
   /** 在云端新建游戏。 */
@@ -143,6 +153,12 @@ export interface DesktopCloudApi {
     serverConfigId: string,
     cloudGameId: string,
     name: string,
+  ): Promise<OperationResult<CloudGameSummary>>
+  /** 为云端游戏设置或取消存档转换工具。 */
+  setGameConverter(
+    serverConfigId: string,
+    cloudGameId: string,
+    converterId: string | null,
   ): Promise<OperationResult<CloudGameSummary>>
   /** 删除云端游戏及其历史备份和封面。 */
   deleteGame(serverConfigId: string, cloudGameId: string): Promise<OperationResult<null>>
@@ -221,9 +237,12 @@ export const CLOUD_CHANNELS = {
   updateServer: 'cloud:server-update',
   removeServer: 'cloud:server-remove',
   testServer: 'cloud:server-test',
+  listConverters: 'cloud:converters',
+  updateConverters: 'cloud:converters-update',
   listGames: 'cloud:games',
   createGame: 'cloud:game-create',
   renameGame: 'cloud:game-rename',
+  setGameConverter: 'cloud:game-converter',
   deleteGame: 'cloud:game-delete',
   bindGame: 'cloud:game-bind',
   unbindGame: 'cloud:game-unbind',
@@ -383,6 +402,7 @@ function isCloudSyncJobState(value: unknown): value is CloudSyncJobState {
       'resultRevision',
       'cloudBackupId',
       'localBackupId',
+      'conversion',
       'error',
       'cleanupError',
       'updatedAt',
@@ -422,6 +442,7 @@ function isCloudSyncJobState(value: unknown): value is CloudSyncJobState {
     (value.resultRevision === null || isCloudRevision(value.resultRevision)) &&
     (value.cloudBackupId === null || isOpaqueId(value.cloudBackupId)) &&
     (value.localBackupId === null || isOpaqueId(value.localBackupId)) &&
+    (value.conversion === null || isCloudConversionOutcome(value.conversion)) &&
     (value.error === null || isOperationError(value.error)) &&
     (value.cleanupError === null || isOperationError(value.cleanupError)) &&
     isTimestamp(value.updatedAt)
@@ -477,6 +498,18 @@ export function createCloudBridge(
     },
     testServer: (input: TestCloudServerInput) =>
       call(CLOUD_CHANNELS.testServer, [input], isCloudServerTestResult),
+    listConverters: (serverConfigId: string) => {
+      if (!isOpaqueId(serverConfigId)) {
+        return invalidResult('云服务器引用无效。')
+      }
+      return call(CLOUD_CHANNELS.listConverters, [{ serverConfigId }], isCloudConverterCatalog)
+    },
+    updateConverters: (serverConfigId: string) => {
+      if (!isOpaqueId(serverConfigId)) {
+        return invalidResult('云服务器引用无效。')
+      }
+      return call(CLOUD_CHANNELS.updateConverters, [{ serverConfigId }], isCloudConverterCatalog)
+    },
     listGames: (serverConfigId: string) => {
       if (!isOpaqueId(serverConfigId)) {
         return invalidResult('云服务器引用无效。')
@@ -496,6 +529,20 @@ export function createCloudBridge(
       return call(
         CLOUD_CHANNELS.renameGame,
         [{ serverConfigId, cloudGameId, name }],
+        isCloudGameSummary,
+      )
+    },
+    setGameConverter: (serverConfigId: string, cloudGameId: string, converterId: string | null) => {
+      if (
+        !isOpaqueId(serverConfigId) ||
+        !isOpaqueId(cloudGameId) ||
+        (converterId !== null && !isCloudConverterId(converterId))
+      ) {
+        return invalidResult('存档转换工具参数无效。')
+      }
+      return call(
+        CLOUD_CHANNELS.setGameConverter,
+        [{ serverConfigId, cloudGameId, converterId }],
         isCloudGameSummary,
       )
     },

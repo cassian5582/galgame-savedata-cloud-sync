@@ -9,6 +9,7 @@ import type { AppMessage } from '../../app/app-message.ts'
 import { desktopCloud } from '../../platform/sync-adapter.ts'
 import { PlanDrawer } from '../transfer/PlanDrawer.tsx'
 import type { PlanDrawerAction } from '../transfer/PlanDrawer.tsx'
+import { formatCloudConversionText } from './cloud-conversion-text.ts'
 
 /** 云同步预览与执行抽屉的传入目标。 */
 export interface CloudSyncTarget {
@@ -366,6 +367,17 @@ export function CloudSyncDrawer({
               }
             />
             {job.currentPath ? <small>{job.currentPath.join(' / ')}</small> : null}
+            {job.conversion ? (
+              job.conversion.status === 'succeeded' ? (
+                <Tag color="green">{formatCloudConversionText(job.conversion, t)}</Tag>
+              ) : (
+                <Notice
+                  tone="warning"
+                  text={formatCloudConversionText(job.conversion, t)}
+                  action={null}
+                />
+              )
+            ) : null}
             {job.error && !isConflict ? (
               <Notice
                 tone="error"

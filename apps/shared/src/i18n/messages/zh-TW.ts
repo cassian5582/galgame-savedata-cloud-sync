@@ -554,4 +554,19 @@ export const zhTW: Messages = {
   'cloud.deleteBackupTitle': '刪除雲端備份',
   'cloud.deleteBackupConfirm': '刪除選取的這輪雲端備份，不影響目前雲端存檔。',
   'cloud.incompleteBackups': ({ count }) => `偵測到 ${count} 份未完成的雲端備份殘留。`,
+  'cloud.convertersUpdate': '更新轉換工具',
+  'cloud.convertersUpdated': ({ count }) => `轉換工具已更新，目前可用 ${count} 個`,
+  'cloud.converterSetting': '存檔轉換工具',
+  'cloud.converterModalTitle': '設定存檔轉換工具',
+  'cloud.converterDisabled': '不啟用轉換',
+  'cloud.converterEnabledTag': ({ name }) => `轉換：${name}`,
+  'cloud.converterSaved': '已更新存檔轉換設定',
+  'cloud.converterUnavailableHint':
+    '目前伺服器未偵測到可用轉換工具。可先點擊「更新轉換工具」拉取，或檢查伺服器端 SaveBridge 目錄設定。',
+  'cloud.conversionSucceeded': ({ platform }) => `已自動產生 ${platform} 端共存存檔`,
+  'cloud.conversionPartial': ({ converted, failed, platform }) =>
+    `來源存檔已儲存，${platform} 端轉換部分成功（成功 ${converted}，失敗 ${failed}）`,
+  'cloud.conversionFailed': ({ message }) => `來源存檔已儲存，但跨平台轉換失敗：${message}`,
+  'cloud.platformWindows': 'Windows',
+  'cloud.platformSwitch': 'Switch',
 }

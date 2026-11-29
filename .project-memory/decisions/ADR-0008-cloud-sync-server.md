@@ -1,7 +1,7 @@
 ---
 doc_type: adr
 status: accepted
-updated: 2026-11-28
+updated: 2026-11-29
 tags: [决策, 云同步, 服务端, 协议, 安全]
 ---
 
@@ -113,6 +113,6 @@ accepted。一期实现自托管云服务端（含 Docker 部署）与桌面端�
 
 | 文件 | 说明 |
 | --- | --- |
-| [云同步服务端与桌面端架构](file:///Users/mima0000/Project/galgame-savedata-cloud-sync/.project-memory/architecture/cloud-sync.md) | 服务端目录布局、REST 接口约定、限额与桌面端边界 |
-| [产品需求](file:///Users/mima0000/Project/galgame-savedata-cloud-sync/.project-memory/requirements/product.md) | 云同步需求条目 `REQ-028` 至 `REQ-030` |
-| [桌面端平台层](file:///Users/mima0000/Project/galgame-savedata-cloud-sync/.project-memory/architecture/desktop.md) | 桌面端存储目录、写入名额与数据恢复 |
+| [云同步服务端与桌面端架构](../architecture/cloud-sync.md) | 服务端目录布局、REST 接口约定、限额与桌面端边界 |
+| [产品需求](../requirements/product.md) | 云同步需求条目 `REQ-028` 至 `REQ-030` |
+| [桌面端平台层](../architecture/desktop.md) | 桌面端存储目录、写入名额与数据恢复 |

@@ -9,15 +9,17 @@ import {
   POSTER_MIME_TYPES,
   decodeCloudRelativePath,
   isCloudBackupRestoreRequest,
+  isCloudConverterId,
   isCloudCreateTransactionRequest,
   isCloudRevision,
+  isCloudSavePlatform,
   isOpaqueId,
 } from '@savedata-sync/shared'
-import type { OperationResult } from '@savedata-sync/shared'
+import type { CloudSavePlatform, OperationResult } from '@savedata-sync/shared'
 import { TokenAuthenticator } from './auth.ts'
 import type { CloudServerConfig } from './config.ts'
 import { CloudServerError, toCloudServerError } from './errors.ts'
-import type { CloudStorage } from './storage.ts'
+import type { CloudStorage, UpdateCloudGamePatch } from './storage.ts'
 
 /** 已启动的云同步 HTTP 服务句柄。 */
 export interface CloudHttpServer {
@@ -30,6 +32,8 @@ export interface CloudHttpServer {
 interface ParsedRoute {
   readonly kind:
     | 'health'
+    | 'converters'
+    | 'converters-update'
     | 'games'
     | 'game'
     | 'poster'
@@ -70,6 +74,55 @@ function readNameBody(body: unknown): string {
     invalidRequest('Expected { name }.')
   }
   return body.name
+}
+
+function readUpdateGameBody(body: unknown): UpdateCloudGamePatch {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    invalidRequest('Expected JSON object.')
+  }
+  const record = body as Record<string, unknown>
+  const keys = Object.keys(record)
+  if (keys.length === 0 || keys.some((key) => key !== 'name' && key !== 'converterId')) {
+    invalidRequest('Invalid game update fields.')
+  }
+  let name: string | undefined
+  if (Object.hasOwn(record, 'name')) {
+    if (
+      typeof record.name !== 'string' ||
+      record.name.trim().length === 0 ||
+      record.name.trim().length > CLOUD_LIMITS.maxNameLength ||
+      /[\uD800-\uDFFF]/u.test(record.name)
+    ) {
+      invalidRequest('Invalid game name.')
+    }
+    name = record.name
+  }
+  let converterId: string | null | undefined
+  if (Object.hasOwn(record, 'converterId')) {
+    if (record.converterId !== null && !isCloudConverterId(record.converterId)) {
+      invalidRequest('Invalid save converter ID.')
+    }
+    converterId = record.converterId
+  }
+  return {
+    ...(name !== undefined ? { name } : {}),
+    ...(converterId !== undefined ? { converterId } : {}),
+  }
+}
+
+function readPlatformHeader(request: IncomingMessage): CloudSavePlatform {
+  const raw = request.headers[CLOUD_HEADERS.platform]
+  if (raw === undefined) {
+    return 'windows'
+  }
+  if (typeof raw !== 'string') {
+    invalidRequest('Invalid X-Cloud-Platform header.')
+  }
+  const normalized = raw.trim().toLowerCase()
+  if (!isCloudSavePlatform(normalized)) {
+    invalidRequest('Unsupported X-Cloud-Platform header.')
+  }
+  return normalized
 }
 
 function inspectJsonKeys(text: string): void {
@@ -207,6 +260,37 @@ function parseRoute(request: IncomingMessage): ParsedRoute {
     parseQuery(rawQuery, [])
     return {
       kind: 'health',
+      gameId: null,
+      txId: null,
+      fileIndex: null,
+      backupId: null,
+      path: null,
+      revision: null,
+    }
+  }
+
+  if (segments.length === 3 && resource === 'converters' && method === 'GET') {
+    parseQuery(rawQuery, [])
+    return {
+      kind: 'converters',
+      gameId: null,
+      txId: null,
+      fileIndex: null,
+      backupId: null,
+      path: null,
+      revision: null,
+    }
+  }
+
+  if (
+    segments.length === 4 &&
+    resource === 'converters' &&
+    gameId === 'update' &&
+    method === 'POST'
+  ) {
+    parseQuery(rawQuery, [])
+    return {
+      kind: 'converters-update',
       gameId: null,
       txId: null,
       fileIndex: null,
@@ -530,11 +614,22 @@ export function createCloudHttpServer(
 
     const auth = authenticator.authenticate(request)
     const userId = auth.userId
+    const platform = readPlatformHeader(request)
 
     switch (route.kind) {
+      case 'converters': {
+        const catalog = await storage.listConverters()
+        sendJson(response, 200, { status: 'success', value: catalog }, config.limits.maxJsonBytes)
+        return
+      }
+      case 'converters-update': {
+        const catalog = await storage.updateConverters()
+        sendJson(response, 200, { status: 'success', value: catalog }, config.limits.maxJsonBytes)
+        return
+      }
       case 'games': {
         if (request.method === 'GET') {
-          const games = await storage.listGames(userId)
+          const games = await storage.listGames(userId, platform)
           sendJson(response, 200, { status: 'success', value: games }, config.limits.maxJsonBytes)
           return
         }
@@ -547,7 +642,12 @@ export function createCloudHttpServer(
         const gameId = route.gameId ?? ''
         if (request.method === 'PATCH') {
           const body = await readJsonBody(request, config.limits.maxJsonBytes)
-          const updated = await storage.renameGame(userId, gameId, readNameBody(body))
+          const updated = await storage.updateGame(
+            userId,
+            gameId,
+            readUpdateGameBody(body),
+            platform,
+          )
           sendJson(response, 200, { status: 'success', value: updated }, config.limits.maxJsonBytes)
           return
         }
@@ -585,7 +685,7 @@ export function createCloudHttpServer(
         return
       }
       case 'snapshot': {
-        const snapshot = await storage.scanGame(userId, route.gameId ?? '')
+        const snapshot = await storage.scanGame(userId, route.gameId ?? '', platform)
         sendJson(response, 200, { status: 'success', value: snapshot }, config.limits.maxJsonBytes)
         return
       }
@@ -594,7 +694,7 @@ export function createCloudHttpServer(
         if (!isCloudCreateTransactionRequest(body)) {
           invalidRequest('Invalid create transaction payload.')
         }
-        const created = await storage.createTransaction(userId, route.gameId ?? '', body)
+        const created = await storage.createTransaction(userId, route.gameId ?? '', body, platform)
         sendJson(response, 201, { status: 'success', value: created }, config.limits.maxJsonBytes)
         return
       }
@@ -614,7 +714,12 @@ export function createCloudHttpServer(
         return
       }
       case 'transaction-commit': {
-        const result = await storage.commitTransaction(userId, route.gameId ?? '', route.txId ?? '')
+        const result = await storage.commitTransaction(
+          userId,
+          route.gameId ?? '',
+          route.txId ?? '',
+          platform,
+        )
         sendJson(response, 200, { status: 'success', value: result }, config.limits.maxJsonBytes)
         return
       }
@@ -629,6 +734,7 @@ export function createCloudHttpServer(
           route.gameId ?? '',
           route.path ?? [],
           route.revision ?? undefined,
+          platform,
         )
         try {
           const headers: Record<string, string | number> = {
@@ -652,7 +758,7 @@ export function createCloudHttpServer(
         return
       }
       case 'backups': {
-        const list = await storage.listBackups(userId, route.gameId ?? '')
+        const list = await storage.listBackups(userId, route.gameId ?? '', platform)
         sendJson(response, 200, { status: 'success', value: list }, config.limits.maxJsonBytes)
         return
       }
@@ -662,6 +768,7 @@ export function createCloudHttpServer(
             userId,
             route.gameId ?? '',
             route.backupId ?? '',
+            platform,
           )
           sendJson(
             response,
@@ -671,7 +778,7 @@ export function createCloudHttpServer(
           )
           return
         }
-        await storage.deleteBackup(userId, route.gameId ?? '', route.backupId ?? '')
+        await storage.deleteBackup(userId, route.gameId ?? '', route.backupId ?? '', platform)
         sendJson(response, 200, { status: 'success', value: null }, config.limits.maxJsonBytes)
         return
       }
@@ -681,6 +788,7 @@ export function createCloudHttpServer(
           route.gameId ?? '',
           route.backupId ?? '',
           route.path ?? [],
+          platform,
         )
         try {
           const headers: Record<string, string | number> = {
@@ -710,6 +818,7 @@ export function createCloudHttpServer(
           route.gameId ?? '',
           route.backupId ?? '',
           body.expectedRevision,
+          platform,
         )
         sendJson(response, 200, { status: 'success', value: restored }, config.limits.maxJsonBytes)
         return

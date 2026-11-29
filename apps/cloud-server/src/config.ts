@@ -12,6 +12,10 @@ export interface CloudServerConfig {
   readonly backupKeepCount: number
   readonly isTrustProxy: boolean
   readonly limits: CloudServerLimits
+  readonly convertersDir?: string | null
+  readonly convertersRepoUrl?: string | null
+  readonly converterPythonBin?: string
+  readonly converterTimeoutMs?: number
 }
 
 function parsePositiveInt(
@@ -63,6 +67,17 @@ export function loadCloudServerConfig(env: NodeJS.ProcessEnv): CloudServerConfig
   }
   const trustProxyRaw = env.CLOUD_TRUST_PROXY?.trim().toLowerCase()
   const isTrustProxy = trustProxyRaw === '1' || trustProxyRaw === 'true'
+  const rawConvertersDir = env.CLOUD_CONVERTERS_DIR?.trim()
+  const convertersDir = rawConvertersDir ? resolve(rawConvertersDir) : null
+  const rawRepoUrl = env.CLOUD_CONVERTERS_REPO_URL?.trim()
+  const convertersRepoUrl = rawRepoUrl || null
+  const converterPythonBin = env.CLOUD_CONVERTER_PYTHON?.trim() || 'python3'
+  const converterTimeoutMs = parsePositiveInt(
+    env.CLOUD_CONVERTER_TIMEOUT_MS,
+    120_000,
+    'CLOUD_CONVERTER_TIMEOUT_MS',
+    600_000,
+  )
 
   const limits: CloudServerLimits = {
     maxFiles: parsePositiveInt(env.CLOUD_MAX_FILES, CLOUD_LIMITS.maxFiles, 'CLOUD_MAX_FILES'),
@@ -103,5 +118,9 @@ export function loadCloudServerConfig(env: NodeJS.ProcessEnv): CloudServerConfig
     backupKeepCount,
     isTrustProxy,
     limits,
+    convertersDir,
+    convertersRepoUrl,
+    converterPythonBin,
+    converterTimeoutMs,
   }
 }

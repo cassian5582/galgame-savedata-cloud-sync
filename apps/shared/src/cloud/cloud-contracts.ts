@@ -58,15 +58,30 @@ export const CLOUD_LIMITS = Object.freeze({
 /** 云同步接口使用的 HTTP 头名称。 */
 export const CLOUD_HEADERS = {
   authorization: 'authorization',
+  platform: 'x-cloud-platform',
   sha256: 'x-cloud-sha256',
   modifiedAt: 'x-cloud-modified-at',
   revision: 'x-cloud-revision',
   protocolVersion: 'x-cloud-protocol-version',
 } as const
 
+/** 云端存档转换支持的客户端平台标识。 */
+export const CLOUD_SAVE_PLATFORMS = ['windows', 'switch'] as const
+
+/** 客户端平台类型；缺省或未知非 Switch 客户端统一按 windows 处理。 */
+export type CloudSavePlatform = (typeof CLOUD_SAVE_PLATFORMS)[number]
+
+/** 云端自动存档转换的执行结果状态。 */
+export const CLOUD_CONVERSION_STATUSES = ['succeeded', 'partial', 'failed'] as const
+
+/** 云端自动存档转换的执行结果状态。 */
+export type CloudConversionStatus = (typeof CLOUD_CONVERSION_STATUSES)[number]
+
 /** 云同步 REST 路由与模板；模板参数先校验并编码再代入。 */
 export const CLOUD_ROUTES = {
   health: '/api/v1/health',
+  converters: '/api/v1/converters',
+  convertersUpdate: '/api/v1/converters/update',
   games: '/api/v1/games',
   game: '/api/v1/games/{gameId}',
   poster: '/api/v1/games/{gameId}/poster',
@@ -105,6 +120,35 @@ export interface CloudHealthInfo {
   readonly backupKeepCount: number
 }
 
+/** 服务端已发现的单个存档转换工具描述。 */
+export interface CloudConverterInfo {
+  /** 工具目录标识，与服务端转换器文件夹名一致。 */
+  readonly id: string
+  readonly name: string
+  readonly version: string | null
+  readonly description: string | null
+}
+
+/** 服务端可用存档转换工具目录与仓库状态。 */
+export interface CloudConverterCatalog {
+  readonly converters: readonly CloudConverterInfo[]
+  readonly repoUrl: string | null
+  readonly gitCommit: string | null
+  readonly updatedAt: number | null
+  readonly canUpdate: boolean
+}
+
+/** 服务端在上传提交或云端回滚后自动转换另一平台存档的结果。 */
+export interface CloudConversionOutcome {
+  readonly converterId: string
+  readonly sourcePlatform: CloudSavePlatform
+  readonly targetPlatform: CloudSavePlatform
+  readonly status: CloudConversionStatus
+  readonly convertedRecords: number
+  readonly failedRecords: number
+  readonly message: string | null
+}
+
 /** 云端游戏列表中的单个游戏摘要。 */
 export interface CloudGameSummary {
   readonly gameId: string
@@ -116,6 +160,8 @@ export interface CloudGameSummary {
   readonly totalBytes: number
   /** 云端封面文件的 SHA-256；没有封面时为 null。 */
   readonly posterHash: string | null
+  /** 该游戏启用的存档转换工具标识；未启用时为 null。 */
+  readonly converterId?: string | null
 }
 
 /** 云端游戏当前存档目录的快照与版本。 */
@@ -160,6 +206,8 @@ export interface CloudTransactionCommitResult {
   /** 云端备份包含的文件数；未生成备份时为 null。 */
   readonly backupFileCount: number | null
   readonly updatedAt: number
+  /** 启用存档转换工具时附带的跨平台转换结果；未触发转换时为 null 或省略。 */
+  readonly conversion?: CloudConversionOutcome | null
 }
 
 /** 云端单轮完整备份的摘要。 */
@@ -188,6 +236,8 @@ export interface CloudBackupRestoreResult {
   /** 回滚前为当前云端存档创建的保护备份 ID；原目录为空时为 null。 */
   readonly protectionBackupId: string | null
   readonly updatedAt: number
+  /** 启用存档转换工具时附带的跨平台转换结果；未触发转换时为 null 或省略。 */
+  readonly conversion?: CloudConversionOutcome | null
 }
 
 /** 本机保存的一台云服务器配置。 */

@@ -275,8 +275,8 @@ void TestBuildMatchedGameList() {
                                    "Key", "Summer Pockets"});
 
   std::vector<CloudGameSummary> cloud;
-  cloud.push_back(CloudGameSummary{"g-1", " clannad ", 3, 100, 2, 1024, std::nullopt});
-  cloud.push_back(CloudGameSummary{"g-2", "STEINS;GATE", 1, 200, 1, 512, std::nullopt});
+  cloud.push_back(CloudGameSummary{"g-1", " clannad ", 3, 100, 2, 1024, std::nullopt, std::nullopt});
+  cloud.push_back(CloudGameSummary{"g-2", "STEINS;GATE", 1, 200, 1, 512, std::nullopt, std::nullopt});
 
   std::map<std::string, std::string> aliases;
   aliases["0100000000000001"] = "CLANNAD";

@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
 import {
   CLOUD_HEADERS,
   CLOUD_LIMITS,
   CLOUD_PROTOCOL_VERSION,
   isCloudBackupList,
+  isCloudConverterCatalog,
   isCloudGameSnapshot,
   isCloudGameSummary,
   isCloudHealthInfo,
@@ -61,10 +65,13 @@ async function startTestServer(t, overrides = {}) {
   return { baseUrl: `http://127.0.0.1:${bound.port}`, storage, config }
 }
 
-async function requestJson(baseUrl, path, { method = 'GET', token = TOKEN, body } = {}) {
+async function requestJson(baseUrl, path, { method = 'GET', token = TOKEN, body, platform } = {}) {
   const headers = {}
   if (token !== null) {
     headers.authorization = `Bearer ${token}`
+  }
+  if (platform) {
+    headers[CLOUD_HEADERS.platform] = platform
   }
   let payload
   if (body !== undefined) {
@@ -513,4 +520,237 @@ test('云端备份按保留份数轮换并支持清单查询、单文件下载�
     { method: 'DELETE' },
   )
   assert.equal(delBackup.status, 200)
+})
+
+const execFileAsync = promisify(execFile)
+
+async function writeSyntheticConverterTool(rootDir, toolName, scriptBody) {
+  const toolDir = join(rootDir, toolName)
+  await mkdir(join(toolDir, 'savebridge'), { recursive: true })
+  await writeFile(join(toolDir, 'savebridge', '__init__.py'), "__version__ = '0.3.0'\n", 'utf8')
+  await writeFile(join(toolDir, 'app.py'), scriptBody, 'utf8')
+}
+
+const SYNTHETIC_CONVERTER_SCRIPT = `
+import argparse, json, sys
+from pathlib import Path
+
+p = argparse.ArgumentParser()
+sub = p.add_subparsers(dest='cmd', required=True)
+for name in ('to-switch', 'to-pc'):
+    sp = sub.add_parser(name)
+    sp.add_argument('--source', required=True)
+    sp.add_argument('--output', required=True)
+    if name == 'to-switch':
+        sp.add_argument('--base')
+    else:
+        sp.add_argument('--template')
+a = p.parse_args()
+out = Path(a.output)
+out.mkdir(parents=True, exist_ok=True)
+src = Path(a.source)
+
+if a.cmd == 'to-switch':
+    sud_files = sorted(src.glob('*.sud'))
+    first = sud_files[0].read_text('utf-8') if sud_files else ''
+    if 'FAIL_CONV' in first:
+        print('Simulated failure', file=sys.stderr)
+        sys.exit(1)
+    base_tag = Path(a.base).read_text('utf-8') if a.base else 'none'
+    (out / 'savedata000').write_text(f'SW:{first}:BASE={base_tag}', 'utf-8')
+    is_partial = 'PARTIAL_CONV' in first
+    report = {'converted_records': 1, 'failed': [{'source_slot': 2, 'reason': 'slot 2 unsupported'}] if is_partial else []}
+    (out / 'conversion_report.json').write_text(json.dumps(report), 'utf-8')
+    sys.exit(2 if is_partial else 0)
+else:
+    raw = src.read_text('utf-8')
+    if 'FAIL_PC' in raw:
+        print('Simulated reverse failure', file=sys.stderr)
+        sys.exit(1)
+    tpl_tag = 'yes' if a.template else 'no'
+    (out / 'Witch000.sud').write_text(f'PC:{raw}:TPL={tpl_tag}', 'utf-8')
+    (out / 'conversion_report.json').write_text(json.dumps({'converted_records': 1, 'failed': []}), 'utf-8')
+    sys.exit(0)
+`
+
+test('转换工具自动发现、Git 在线更新与双向共存转换按平台路由', async (t) => {
+  const workRoot = await mkdtemp(join(tmpdir(), 'savedata-conv-test-'))
+  t.after(() => rm(workRoot, { recursive: true, force: true }))
+  const upstreamRepo = join(workRoot, 'upstream')
+  const convertersDir = join(workRoot, 'converters')
+
+  await writeSyntheticConverterTool(upstreamRepo, 'GameA', SYNTHETIC_CONVERTER_SCRIPT)
+  await execFileAsync('git', ['init', '-b', 'main'], { cwd: upstreamRepo })
+  await execFileAsync('git', ['config', 'user.email', 'test@example.com'], { cwd: upstreamRepo })
+  await execFileAsync('git', ['config', 'user.name', 'Test'], { cwd: upstreamRepo })
+  await execFileAsync('git', ['add', '.'], { cwd: upstreamRepo })
+  await execFileAsync('git', ['commit', '-m', 'init'], { cwd: upstreamRepo })
+
+  const { baseUrl } = await startTestServer(t, {
+    convertersDir,
+    convertersRepoUrl: pathToFileURL(upstreamRepo).href,
+  })
+
+  // 1. 初始目录为空，调用 update 从本地 git 仓库拉取第一个工具并自动发现。
+  const emptyCatalog = await requestJson(baseUrl, '/api/v1/converters')
+  assert.equal(emptyCatalog.status, 200)
+  assert.equal(isCloudConverterCatalog(emptyCatalog.data.value), true)
+  assert.equal(emptyCatalog.data.value.converters.length, 0)
+  assert.equal(emptyCatalog.data.value.canUpdate, true)
+
+  const updated1 = await requestJson(baseUrl, '/api/v1/converters/update', { method: 'POST' })
+  assert.equal(updated1.status, 200)
+  assert.deepEqual(
+    updated1.data.value.converters.map((item) => item.id),
+    ['GameA'],
+  )
+  assert.equal(updated1.data.value.converters[0].version, '0.3.0')
+
+  // 2. 上游新增第二个工具文件夹后，调用更新接口无需改服务端即可自动发现。
+  await writeSyntheticConverterTool(upstreamRepo, 'GameB', SYNTHETIC_CONVERTER_SCRIPT)
+  await execFileAsync('git', ['add', '.'], { cwd: upstreamRepo })
+  await execFileAsync('git', ['commit', '-m', 'add GameB'], { cwd: upstreamRepo })
+  const updated2 = await requestJson(baseUrl, '/api/v1/converters/update', { method: 'POST' })
+  assert.equal(updated2.status, 200)
+  assert.deepEqual(
+    updated2.data.value.converters.map((item) => item.id),
+    ['GameA', 'GameB'],
+  )
+
+  // 3. 创建游戏并启用 GameA 转换工具。
+  const gameRes = await requestJson(baseUrl, '/api/v1/games', {
+    method: 'POST',
+    body: { name: 'GameA' },
+  })
+  const gameId = gameRes.data.value.gameId
+  const enableRes = await requestJson(baseUrl, `/api/v1/games/${gameId}`, {
+    method: 'PATCH',
+    body: { converterId: 'GameA' },
+  })
+  assert.equal(enableRes.status, 200)
+  assert.equal(enableRes.data.value.converterId, 'GameA')
+
+  const uploadPlatformFiles = async (platform, expectedRevision, files) => {
+    const specs = files.map((file) => ({
+      path: file.path,
+      sizeBytes: file.bytes.length,
+      modifiedAt: 1_700_000_000_000,
+      sha256: sha256(file.bytes),
+    }))
+    const tx = await requestJson(baseUrl, `/api/v1/games/${gameId}/transactions`, {
+      method: 'POST',
+      platform,
+      body: {
+        expectedRevision,
+        shouldBackup: false,
+        createDirectories: [],
+        uploadFiles: specs,
+        deleteFiles: [],
+        deleteDirectories: [],
+      },
+    })
+    assert.equal(tx.status, 201)
+    for (let i = 0; i < files.length; i++) {
+      const put = await fetch(
+        `${baseUrl}/api/v1/games/${gameId}/transactions/${tx.data.value.transactionId}/files/${i}`,
+        {
+          method: 'PUT',
+          headers: {
+            authorization: `Bearer ${TOKEN}`,
+            [CLOUD_HEADERS.platform]: platform,
+            'content-type': 'application/octet-stream',
+          },
+          body: files[i].bytes,
+        },
+      )
+      assert.equal(put.status, 200)
+    }
+    const commit = await requestJson(
+      baseUrl,
+      `/api/v1/games/${gameId}/transactions/${tx.data.value.transactionId}/commit`,
+      { method: 'POST', platform },
+    )
+    assert.equal(commit.status, 200)
+    assert.equal(isCloudTransactionCommitResult(commit.data.value), true)
+    return commit.data.value
+  }
+
+  // 4. Windows 上传系统档与 .sud：自动转换 Switch 版并剥离 conversion_report.json。
+  const commitWin = await uploadPlatformFiles('windows', 0, [
+    { path: ['SystemData.dat'], bytes: Buffer.from('SYS_KEEP') },
+    { path: ['Witch000.sud'], bytes: Buffer.from('WIN_SLOT_1') },
+  ])
+  assert.equal(commitWin.revision, 1)
+  assert.equal(commitWin.conversion?.status, 'succeeded')
+  assert.equal(commitWin.conversion?.targetPlatform, 'switch')
+
+  const swSnap = await requestJson(baseUrl, `/api/v1/games/${gameId}/snapshot`, {
+    platform: 'switch',
+  })
+  assert.equal(swSnap.status, 200)
+  assert.deepEqual(
+    swSnap.data.value.snapshot.entries.map((item) => item.path.join('/')),
+    ['savedata000'],
+  )
+
+  const dlSwitch = await fetch(`${baseUrl}/api/v1/games/${gameId}/files?path=savedata000`, {
+    headers: { authorization: `Bearer ${TOKEN}`, [CLOUD_HEADERS.platform]: 'switch' },
+  })
+  assert.equal(dlSwitch.status, 200)
+  assert.equal(Buffer.from(await dlSwitch.arrayBuffer()).toString(), 'SW:WIN_SLOT_1:BASE=none')
+
+  // 5. Switch 端上传新版 savedata000：自动转换 Windows 版，传 --template 且保留 SystemData.dat。
+  const commitSw = await uploadPlatformFiles('switch', 1, [
+    { path: ['savedata000'], bytes: Buffer.from('SW_UPDATED') },
+  ])
+  assert.equal(commitSw.revision, 2)
+  assert.equal(commitSw.conversion?.status, 'succeeded')
+  assert.equal(commitSw.conversion?.targetPlatform, 'windows')
+
+  const winSnap = await requestJson(baseUrl, `/api/v1/games/${gameId}/snapshot`, {
+    platform: 'windows',
+  })
+  assert.deepEqual(
+    winSnap.data.value.snapshot.entries.map((item) => item.path.join('/')),
+    ['SystemData.dat', 'Witch000.sud'],
+  )
+  const dlWinSud = await fetch(`${baseUrl}/api/v1/games/${gameId}/files?path=Witch000.sud`, {
+    headers: { authorization: `Bearer ${TOKEN}`, [CLOUD_HEADERS.platform]: 'windows' },
+  })
+  assert.equal(Buffer.from(await dlWinSud.arrayBuffer()).toString(), 'PC:SW_UPDATED:TPL=yes')
+
+  // 6. 退出码 2（partial）与退出码 1（failed）时源平台存档不丢失，failed 不覆盖另一平台。
+  const commitPartial = await uploadPlatformFiles('windows', 2, [
+    { path: ['Witch000.sud'], bytes: Buffer.from('PARTIAL_CONV') },
+  ])
+  assert.equal(commitPartial.revision, 3)
+  assert.equal(commitPartial.conversion?.status, 'partial')
+  assert.equal(commitPartial.conversion?.failedRecords, 1)
+
+  const dlSwitchPartial = await fetch(`${baseUrl}/api/v1/games/${gameId}/files?path=savedata000`, {
+    headers: { authorization: `Bearer ${TOKEN}`, [CLOUD_HEADERS.platform]: 'switch' },
+  })
+  assert.equal(
+    Buffer.from(await dlSwitchPartial.arrayBuffer()).toString(),
+    'SW:PARTIAL_CONV:BASE=SW_UPDATED',
+  )
+
+  const commitFailed = await uploadPlatformFiles('windows', 3, [
+    { path: ['Witch000.sud'], bytes: Buffer.from('FAIL_CONV') },
+  ])
+  assert.equal(commitFailed.revision, 4)
+  assert.equal(commitFailed.conversion?.status, 'failed')
+  // Windows 源档已更新，Switch 旧转换版仍保持不变。
+  const dlWinFailed = await fetch(`${baseUrl}/api/v1/games/${gameId}/files?path=Witch000.sud`, {
+    headers: { authorization: `Bearer ${TOKEN}` },
+  })
+  assert.equal(Buffer.from(await dlWinFailed.arrayBuffer()).toString(), 'FAIL_CONV')
+  const dlSwitchPreserved = await fetch(
+    `${baseUrl}/api/v1/games/${gameId}/files?path=savedata000`,
+    { headers: { authorization: `Bearer ${TOKEN}`, [CLOUD_HEADERS.platform]: 'switch' } },
+  )
+  assert.equal(
+    Buffer.from(await dlSwitchPreserved.arrayBuffer()).toString(),
+    'SW:PARTIAL_CONV:BASE=SW_UPDATED',
+  )
 })

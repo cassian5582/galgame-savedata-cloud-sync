@@ -212,22 +212,27 @@ void RenderGameDetail(SDL_Renderer* renderer,
              "云端版本: rev " + std::to_string(item.cloud_game->revision) + " | 云端备份: " +
                  std::to_string(insp->cloud_backups.size()) + " 份",
              56, 236, kColorAccent);
+    const std::string conv_label = item.cloud_game->converter_id.has_value()
+                                       ? ("存档转换: " + *item.cloud_game->converter_id)
+                                       : "存档转换: 未启用";
+    DrawText(renderer, body_font, conv_label, 56, 272,
+             item.cloud_game->converter_id.has_value() ? kColorAccent : kColorMuted);
   } else {
     DrawText(renderer, body_font, "云端版本: 尚未创建目录", 56, 236, kColorWarning);
   }
 
   if (insp->upload_plan.has_value()) {
-    DrawText(renderer, body_font, "[X] 上传到云端: " + FormatSyncStats(*insp->upload_plan), 56, 292,
+    DrawText(renderer, body_font, "[X] 上传到云端: " + FormatSyncStats(*insp->upload_plan), 56, 322,
              kColorText);
   }
   if (insp->download_plan.has_value()) {
     DrawText(renderer, body_font, "[Y] 下载并覆盖 save:/: " + FormatSyncStats(*insp->download_plan),
-             56, 334, kColorText);
+             56, 364, kColorText);
   }
   DrawText(renderer, body_font,
            std::string("[L] 删除目标多余文件: ") + (controller.ShouldDeleteExtras() ? "开启" : "关闭"),
-           56, 390, kColorMuted);
-  DrawText(renderer, body_font, "[R] 浏览 SD 卡与云端备份列表", 56, 428, kColorMuted);
+           56, 420, kColorMuted);
+  DrawText(renderer, body_font, "[R] 浏览 SD 卡与云端备份列表", 56, 458, kColorMuted);
 }
 
 void RenderBackups(SDL_Renderer* renderer,

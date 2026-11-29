@@ -22,6 +22,19 @@ std::string ToLowerAscii(std::string_view text) {
   return out;
 }
 
+std::string FormatConversionSummary(const CloudConversionOutcome& conv) {
+  if (conv.status == "succeeded") {
+    return "云端已同步生成 " + conv.target_platform + " 端存档 (" + conv.converter_id + ")";
+  }
+  if (conv.status == "partial") {
+    return "源存档已上传，" + conv.target_platform + " 端转换部分成功 (成功 " +
+           std::to_string(conv.converted_records) + "，失败 " +
+           std::to_string(conv.failed_records) + ")";
+  }
+  const std::string detail = conv.message.has_value() ? *conv.message : "未知原因";
+  return "源存档已上传，但 " + conv.target_platform + " 端转换失败: " + detail;
+}
+
 }  // namespace
 
 std::vector<MatchedGameItem> BuildMatchedGameList(
@@ -385,6 +398,9 @@ Result<void> AppController::ExecuteUploadSelected() {
   } else {
     AppendLog("上传成功，云端版本 rev " + std::to_string(commit_res.Value().revision));
   }
+  if (commit_res.Value().conversion.has_value()) {
+    AppendLog(FormatConversionSummary(*commit_res.Value().conversion));
+  }
 
   (void)RefreshCloudAndLibrary();
   (void)InspectSelectedGame();
@@ -596,6 +612,9 @@ Result<void> AppController::ExecuteRestoreCloudBackup(std::size_t index) {
   }
 
   AppendLog("已回滚云端版本至 rev " + std::to_string(res.Value().revision));
+  if (res.Value().conversion.has_value()) {
+    AppendLog(FormatConversionSummary(*res.Value().conversion));
+  }
   (void)RefreshCloudAndLibrary();
   (void)InspectSelectedGame();
   return Result<void>::Ok();

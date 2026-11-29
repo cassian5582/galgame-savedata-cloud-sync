@@ -14,6 +14,9 @@ services:
       CLOUD_HOST: 0.0.0.0
       CLOUD_PORT: 8787
       CLOUD_DATA_DIR: /data
+      CLOUD_CONVERTERS_DIR: /savebridge
+      CLOUD_CONVERTERS_REPO_URL: '${CLOUD_CONVERTERS_REPO_URL:-https://github.com/cassian5582/SaveBridge.git}'
       CLOUD_TRUST_PROXY: 'true'
     volumes:
       - '${CLOUD_HOST_DATA_DIR:-./cloud-data}:/data'
+      - '${CLOUD_HOST_CONVERTERS_DIR:-./savebridge}:/savebridge'

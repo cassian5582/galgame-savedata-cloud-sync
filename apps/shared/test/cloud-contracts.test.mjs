@@ -12,11 +12,17 @@ import {
   emptyCloudSecretsConfig,
   emptyCloudServersConfig,
   encodeCloudRelativePath,
+  isCloudConversionOutcome,
+  isCloudConverterCatalog,
+  isCloudConverterId,
   isCloudCreateTransactionRequest,
+  isCloudGameSummary,
   isCloudHealthInfo,
   isCloudRelativePath,
+  isCloudSavePlatform,
   isCloudSecretsConfig,
   isCloudServersConfig,
+  isCloudTransactionCommitResult,
   isInsecureCloudUrl,
   isLocalOrPrivateCloudUrl,
   isOperationError,
@@ -208,5 +214,67 @@ test('云配置与凭据守卫拒绝悬空引用、重复 ID 与空白令牌', (
       tokens: { 'srv-1': '   ' },
     }),
     false,
+  )
+})
+
+test('存档转换器与平台契约守卫校验平台、目录和转换结果', () => {
+  assert.equal(isCloudSavePlatform('windows'), true)
+  assert.equal(isCloudSavePlatform('switch'), true)
+  assert.equal(isCloudSavePlatform('android'), false)
+
+  assert.equal(isCloudConverterId('WITCH ON THE HOLY NIGHT'), true)
+  assert.equal(isCloudConverterId('.git'), false)
+  assert.equal(isCloudConverterId('bad/name'), false)
+
+  assert.equal(
+    isCloudConverterCatalog({
+      converters: [
+        {
+          id: 'WITCH ON THE HOLY NIGHT',
+          name: 'WITCH ON THE HOLY NIGHT',
+          version: '0.3.0',
+          description: null,
+        },
+      ],
+      repoUrl: 'https://github.com/cassian5582/SaveBridge.git',
+      gitCommit: 'abc1234',
+      updatedAt: 1_700_000_000_000,
+      canUpdate: true,
+    }),
+    true,
+  )
+
+  const outcome = {
+    converterId: 'WITCH ON THE HOLY NIGHT',
+    sourcePlatform: 'windows',
+    targetPlatform: 'switch',
+    status: 'partial',
+    convertedRecords: 3,
+    failedRecords: 1,
+    message: 'Slot 7 failed',
+  }
+  assert.equal(isCloudConversionOutcome(outcome), true)
+  assert.equal(
+    isCloudTransactionCommitResult({
+      revision: 2,
+      backupId: null,
+      backupFileCount: null,
+      updatedAt: 1_700_000_000_000,
+      conversion: outcome,
+    }),
+    true,
+  )
+  assert.equal(
+    isCloudGameSummary({
+      gameId: 'g-1',
+      name: 'Game',
+      revision: 1,
+      updatedAt: 1_700_000_000_000,
+      fileCount: 2,
+      totalBytes: 64,
+      posterHash: null,
+      converterId: 'WITCH ON THE HOLY NIGHT',
+    }),
+    true,
   )
 })

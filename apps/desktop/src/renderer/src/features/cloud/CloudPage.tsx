@@ -13,6 +13,8 @@ import {
   PlusOutlined,
   ReloadOutlined,
   StopOutlined,
+  SwapOutlined,
+  SyncOutlined,
 } from '@ant-design/icons'
 import {
   findGameByName,
@@ -21,12 +23,18 @@ import {
   toShownError,
   unwrap,
 } from '@savedata-sync/shared'
-import type { CloudGameSummary, CloudServerView, LibraryGame } from '@savedata-sync/shared'
+import type {
+  CloudConverterCatalog,
+  CloudGameSummary,
+  CloudServerView,
+  LibraryGame,
+} from '@savedata-sync/shared'
 import { Notice, useT } from '@savedata-sync/shared/ui'
 import type { CloudSyncJobState, CloudStoreSnapshot } from '../../../../bridge/cloud-bridge.ts'
 import type { AppMessage } from '../../app/app-message.ts'
 import type { ShowFailure } from '../../app/failure-message.ts'
 import { desktopCloud } from '../../platform/sync-adapter.ts'
+import { formatCloudConversionText } from './cloud-conversion-text.ts'
 import type { CloudBackupsTarget } from './CloudBackupsModal.tsx'
 import type { CloudSyncTarget } from './CloudSyncDrawer.tsx'
 
@@ -89,6 +97,10 @@ export function CloudPage({
   const [bindLocalGameId, setBindLocalGameId] = useState<string | null>(null)
   const [isQuickUploadOpen, setIsQuickUploadOpen] = useState(false)
   const [quickUploadGameId, setQuickUploadGameId] = useState<string | null>(null)
+  const [converterCatalog, setConverterCatalog] = useState<CloudConverterCatalog | null>(null)
+  const [isUpdatingConverters, setIsUpdatingConverters] = useState(false)
+  const [converterTarget, setConverterTarget] = useState<CloudGameSummary | null>(null)
+  const [converterDraft, setConverterDraft] = useState<string>('')
   const [isMutating, setIsMutating] = useState(false)
   const [gamesRefreshNonce, setGamesRefreshNonce] = useState(0)
 
@@ -99,6 +111,7 @@ export function CloudPage({
   if (resolvedServerId !== selectedServerId) {
     setSelectedServerId(resolvedServerId)
     setRemoteGames([])
+    setConverterCatalog(null)
   }
 
   const selectedServer = servers.find((item) => item.id === resolvedServerId) ?? null
@@ -124,6 +137,18 @@ export function CloudPage({
       return
     }
     let isCurrent = true
+    desktopCloud()
+      .listConverters(resolvedServerId)
+      .then((result) => {
+        if (isCurrent) {
+          setConverterCatalog(result.status === 'success' ? result.value : null)
+        }
+      })
+      .catch(() => {
+        if (isCurrent) {
+          setConverterCatalog(null)
+        }
+      })
     desktopCloud()
       .listGames(resolvedServerId)
       .then((result) => {
@@ -383,6 +408,50 @@ export function CloudPage({
       .finally(() => setIsMutating(false))
   }
 
+  function handleUpdateConverters(): void {
+    if (!selectedServer || isUpdatingConverters || isMutating) {
+      return
+    }
+    setIsUpdatingConverters(true)
+    showError(null)
+    desktopCloud()
+      .updateConverters(selectedServer.id)
+      .then((result) => {
+        const catalog = unwrap(result)
+        setConverterCatalog(catalog)
+        appMessage.show({
+          type: 'success',
+          content: t('cloud.convertersUpdated', { count: catalog.converters.length }),
+          slot: 'cloud-converters',
+        })
+      })
+      .catch((cause: unknown) => showError(toShownError(cause)))
+      .finally(() => setIsUpdatingConverters(false))
+  }
+
+  function handleSaveConverter(): void {
+    if (!selectedServer || !converterTarget || isMutating) {
+      return
+    }
+    setIsMutating(true)
+    showError(null)
+    desktopCloud()
+      .setGameConverter(selectedServer.id, converterTarget.gameId, converterDraft || null)
+      .then((result) => {
+        unwrap(result)
+        setConverterTarget(null)
+        setConverterDraft('')
+        appMessage.show({
+          type: 'success',
+          content: t('cloud.converterSaved'),
+          slot: 'cloud-converter',
+        })
+        refreshGames()
+      })
+      .catch((cause: unknown) => showError(toShownError(cause)))
+      .finally(() => setIsMutating(false))
+  }
+
   function handleCancelJob(jobId: string): void {
     desktopCloud()
       .cancelJob(jobId)
@@ -484,6 +553,16 @@ export function CloudPage({
               >
                 {t('cloud.rescan')}
               </Button>
+              {converterCatalog?.canUpdate ? (
+                <Button
+                  icon={<SyncOutlined />}
+                  loading={isUpdatingConverters}
+                  disabled={isDisabled || !selectedServer.hasToken}
+                  onClick={handleUpdateConverters}
+                >
+                  {t('cloud.convertersUpdate')}
+                </Button>
+              ) : null}
               <Button
                 type="primary"
                 icon={<CloudUploadOutlined />}
@@ -520,12 +599,21 @@ export function CloudPage({
                   const localGame = binding
                     ? (games.find((item) => item.id === binding.localGameId) ?? null)
                     : null
+                  const converterLabel = remote.converterId
+                    ? (converterCatalog?.converters.find((item) => item.id === remote.converterId)
+                        ?.name ?? remote.converterId)
+                    : null
                   return (
                     <div key={remote.gameId} className="cloud-game-row">
                       <div className="cloud-game-meta">
                         <div className="cloud-game-title-row">
                           <strong>{remote.name}</strong>
                           <Tag>{t('cloud.revision', { revision: remote.revision })}</Tag>
+                          {converterLabel ? (
+                            <Tag color="purple">
+                              {t('cloud.converterEnabledTag', { name: converterLabel })}
+                            </Tag>
+                          ) : null}
                           {localGame ? (
                             <Tag color="blue">{t('cloud.boundTo', { name: localGame.name })}</Tag>
                           ) : (
@@ -610,6 +698,17 @@ export function CloudPage({
                             </Button>
                           </>
                         )}
+                        <Button
+                          size="small"
+                          icon={<SwapOutlined />}
+                          disabled={isDisabled || !selectedServer.hasToken}
+                          onClick={() => {
+                            setConverterTarget(remote)
+                            setConverterDraft(remote.converterId ?? '')
+                          }}
+                        >
+                          {t('cloud.converterSetting')}
+                        </Button>
                         <Button
                           size="small"
                           icon={<HistoryOutlined />}
@@ -726,6 +825,19 @@ export function CloudPage({
                     {job.completedFiles}/{job.totalFiles} · {formatBytes(job.transferredBytes)} /{' '}
                     {formatBytes(job.totalBytes)} · {formatShortDateTime(job.updatedAt)}
                   </small>
+                  {job.conversion ? (
+                    <Tag
+                      color={
+                        job.conversion.status === 'succeeded'
+                          ? 'green'
+                          : job.conversion.status === 'partial'
+                            ? 'orange'
+                            : 'red'
+                      }
+                    >
+                      {formatCloudConversionText(job.conversion, t)}
+                    </Tag>
+                  ) : null}
                 </div>
               )
             })}
@@ -830,6 +942,43 @@ export function CloudPage({
             onChange={(value) => setQuickUploadGameId(value)}
           />
         </label>
+      </Modal>
+      <Modal
+        open={converterTarget !== null}
+        title={t('cloud.converterModalTitle')}
+        okText={t('common.save')}
+        cancelText={t('common.cancel')}
+        confirmLoading={isMutating}
+        destroyOnHidden
+        onOk={handleSaveConverter}
+        onCancel={() => setConverterTarget(null)}
+      >
+        <div className="cloud-dialog-form">
+          {!converterCatalog || converterCatalog.converters.length === 0 ? (
+            <Notice tone="warning" text={t('cloud.converterUnavailableHint')} action={null} />
+          ) : null}
+          <label className="library-field">
+            {t('cloud.converterSetting')}
+            <Select
+              size="large"
+              value={converterDraft}
+              options={[
+                { value: '', label: t('cloud.converterDisabled') },
+                ...(converterCatalog?.converters ?? []).map((item) => ({
+                  value: item.id,
+                  label: item.version ? `${item.name} (${item.version})` : item.name,
+                })),
+                ...(converterTarget?.converterId &&
+                !(converterCatalog?.converters ?? []).some(
+                  (item) => item.id === converterTarget.converterId,
+                )
+                  ? [{ value: converterTarget.converterId, label: converterTarget.converterId }]
+                  : []),
+              ]}
+              onChange={(value) => setConverterDraft(value)}
+            />
+          </label>
+        </div>
       </Modal>
     </div>
   )

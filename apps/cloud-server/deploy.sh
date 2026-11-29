@@ -12,6 +12,7 @@
 #   CLOUD_BIND_HOST          宿主机监听地址，默认 127.0.0.1。
 #   CLOUD_HOST_PORT          宿主机映射端口，默认 8787。
 #   CLOUD_HOST_DATA_DIR      宿主机持久化数据目录，默认 ./cloud-data。
+#   CLOUD_HOST_CONVERTERS_DIR 宿主机 SaveBridge 转换工具目录，默认 ./savebridge。
 #
 # 输出与退出码：
 #   stdout 输出中文部署进度、预览命令与连接摘要（不打印令牌原文）；
@@ -38,6 +39,7 @@ readonly DEFAULT_HOST_PORT='8787'
 readonly DEFAULT_SERVER_NAME='Galgame Cloud Sync'
 readonly DEFAULT_BACKUP_KEEP_COUNT='10'
 readonly DEFAULT_DATA_DIR='./cloud-data'
+readonly DEFAULT_CONVERTERS_DIR='./savebridge'
 
 readonly SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly COMPOSE_FILE="${SCRIPT_DIR}/docker-compose.yml"
@@ -190,17 +192,19 @@ validate_server_name() {
   fi
 }
 
-# 校验宿主机数据目录路径非空且不含换行。
+# 校验宿主机数据或工具目录路径非空且不含换行。
 #
 # Args:
-#   $1: 待校验目录路径。
-validate_data_dir() {
-  local data_dir="$1"
-  assert_single_line 'CLOUD_HOST_DATA_DIR' "$data_dir"
+#   $1: 环境变量名称（用于错误提示）。
+#   $2: 待校验目录路径。
+validate_host_dir() {
+  local label="$1"
+  local dir_path="$2"
+  assert_single_line "$label" "$dir_path"
   local trimmed
-  trimmed="$(trim_text "$data_dir")"
+  trimmed="$(trim_text "$dir_path")"
   if [[ -z "$trimmed" ]]; then
-    die 'CLOUD_HOST_DATA_DIR 不能为空。'
+    die "${label} 不能为空。"
   fi
 }
 
@@ -270,6 +274,9 @@ read_existing_env() {
       CLOUD_HOST_DATA_DIR)
         existing_data_dir="$val"
         ;;
+      CLOUD_HOST_CONVERTERS_DIR)
+        existing_converters_dir="$val"
+        ;;
       *)
         if [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
           existing_extra_lines+=("${key}=${raw_val}")
@@ -334,7 +341,7 @@ resolve_host_data_dir() {
 #
 # Args:
 #   $1: 目标 .env 路径。
-#   $2..$7: 6 项核心配置值。
+#   $2..$8: 7 项核心配置值。
 #   $@ (剩余): 保留的额外自定义配置行。
 write_env_atomic() {
   local env_path="$1"
@@ -344,7 +351,8 @@ write_env_atomic() {
   local bind_host="$5"
   local host_port="$6"
   local data_dir="$7"
-  shift 7
+  local converters_dir="$8"
+  shift 8
 
   TMP_ENV_FILE="$(mktemp "${SCRIPT_DIR}/.env.tmp.XXXXXX")"
   chmod 600 "$TMP_ENV_FILE"
@@ -357,6 +365,7 @@ write_env_atomic() {
     printf 'CLOUD_BIND_HOST=%s\n' "$bind_host"
     printf 'CLOUD_HOST_PORT=%s\n' "$host_port"
     printf 'CLOUD_HOST_DATA_DIR=%s\n' "$data_dir"
+    printf 'CLOUD_HOST_CONVERTERS_DIR=%s\n' "$converters_dir"
     if (( $# > 0 )); then
       printf '\n# 保留的自定义环境变量\n'
       local extra_line
@@ -548,6 +557,7 @@ main() {
   local existing_bind_host=''
   local existing_host_port=''
   local existing_data_dir=''
+  local existing_converters_dir=''
   local existing_extra_lines=()
 
   read_existing_env "$ENV_FILE"
@@ -570,10 +580,16 @@ main() {
 
   local final_data_dir="${arg_data_dir:-${CLOUD_HOST_DATA_DIR:-${existing_data_dir:-$DEFAULT_DATA_DIR}}}"
   final_data_dir="$(trim_text "$final_data_dir")"
-  validate_data_dir "$final_data_dir"
+  validate_host_dir 'CLOUD_HOST_DATA_DIR' "$final_data_dir"
+
+  local final_converters_dir="${CLOUD_HOST_CONVERTERS_DIR:-${existing_converters_dir:-$DEFAULT_CONVERTERS_DIR}}"
+  final_converters_dir="$(trim_text "$final_converters_dir")"
+  validate_host_dir 'CLOUD_HOST_CONVERTERS_DIR' "$final_converters_dir"
 
   local resolved_data_dir
   resolved_data_dir="$(resolve_host_data_dir "$final_data_dir")"
+  local resolved_converters_dir
+  resolved_converters_dir="$(resolve_host_data_dir "$final_converters_dir")"
 
   local token_source=''
   local final_token=''
@@ -622,7 +638,9 @@ main() {
     printf '  CLOUD_BIND_HOST=%s\n' "$final_bind_host"
     printf '  CLOUD_HOST_PORT=%s\n' "$final_host_port"
     printf '  CLOUD_HOST_DATA_DIR=%s\n' "$final_data_dir"
+    printf '  CLOUD_HOST_CONVERTERS_DIR=%s\n' "$final_converters_dir"
     printf '计划准备数据目录：%s\n' "$resolved_data_dir"
+    printf '计划准备转换工具目录：%s\n' "$resolved_converters_dir"
     printf '计划执行命令：'
     printf '%q ' "${preview_compose[@]}" "${up_args[@]}"
     printf '\n'
@@ -645,6 +663,7 @@ main() {
       "$final_bind_host" \
       "$final_host_port" \
       "$final_data_dir" \
+      "$final_converters_dir" \
       "${existing_extra_lines[@]}"
   else
     write_env_atomic \
@@ -654,10 +673,12 @@ main() {
       "$final_keep_count" \
       "$final_bind_host" \
       "$final_host_port" \
-      "$final_data_dir"
+      "$final_data_dir" \
+      "$final_converters_dir"
   fi
 
   prepare_data_dir "$resolved_data_dir"
+  prepare_data_dir "$resolved_converters_dir"
 
   printf '正在启动云同步服务端容器...\n'
   "${COMPOSE_CMD[@]}" "${up_args[@]}"

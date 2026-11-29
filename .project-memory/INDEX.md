@@ -17,8 +17,7 @@ tags: [索引]
 
 | 工作 | 状态 | 相关记忆文档 | 相关代码或配置 | 已完成 | 下一步 |
 | --- | --- | --- | --- | --- | --- |
-| Switch `.nro` 本地构建与完整配置示例 | in-review | `architecture/switch.md` | `apps/switch/Makefile`、`apps/switch/src/` | 已重新交叉编译并封装 NRO；文件头、图标、NACP 资源边界与示例 JSON 校验通过；核心配置测试通过；完整五字段示例位于 `.reports/switch-config.example.json` | 维护者验收构建产物与配置示例；大气层真机验证见架构文档 |
-| 移除邮箱账号功能 | in-review | `architecture/cloud-sync.md`、`development/work-packages.md`、`development/implemented-features.md` | `apps/shared/`、`apps/cloud-server/`、`apps/desktop/`、`apps/cloud-server/.env.example` | 已恢复 token-only 代码基线并删除邮箱账号相关源码、配置和测试；现有云端存档保留；新公网实例已部署并通过 HTTPS 与 Token 验证 | 类型检查、ESLint、构建、Node 测试和平台版本同步检查已通过；完整 Android Checkstyle 受 JDK 缺失影响 | 维护者验收开发状态文档和提交 |
+| 云端存档跨平台转换与 SaveBridge 集成 | active | `architecture/cloud-sync.md`、`architecture/switch.md`、`development/work-packages.md` | `apps/shared/src/cloud/`、`apps/cloud-server/`、`apps/desktop/`、`apps/switch/` | 已完成全部端实现与本地检查/构建，通过共享包 41 项、转换器存储测试及 Switch 4 组 C++17 测试（含 `deploy.sh --dry-run`） | 确认 SSH 方式后部署更新到自托管服务器并验证 `/api/v1/converters` 与转换流程 |
 
 ## 按任务查找
 

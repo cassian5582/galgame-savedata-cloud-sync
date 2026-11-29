@@ -30,8 +30,10 @@ import {
   compareSyncPaths,
   detectPosterFormat,
   encodeCloudRelativePath,
+  isCloudConverterId,
   isCloudCreateTransactionRequest,
   isCloudRelativePath,
+  isCloudSavePlatform,
   isOpaqueId,
   isPosterHash,
   isUnsyncedFileName,
@@ -45,10 +47,13 @@ import type {
   CloudBackupList,
   CloudBackupRestoreResult,
   CloudBackupSummary,
+  CloudConversionOutcome,
+  CloudConverterCatalog,
   CloudCreateTransactionRequest,
   CloudGameSnapshot,
   CloudGameSummary,
   CloudHealthInfo,
+  CloudSavePlatform,
   CloudTransactionCommitResult,
   CloudTransactionCreated,
   CloudUploadFileSpec,
@@ -61,6 +66,7 @@ import type {
   SyncSnapshot,
 } from '@savedata-sync/shared'
 import type { CloudServerConfig } from './config.ts'
+import { SaveBridgeManager } from './converters.ts'
 import { CloudServerError } from './errors.ts'
 import { KeyedAsyncLock } from './locks.ts'
 
@@ -80,12 +86,14 @@ interface GameMetadata {
   readonly updatedAt: number
   readonly posterHash: string | null
   readonly posterFormat: PosterFormat | null
+  readonly converterId?: string | null
 }
 
 interface StoredTransaction extends CloudCreateTransactionRequest {
   readonly transactionId: string
   readonly createdAt: number
   readonly expiresAt: number
+  readonly platform?: CloudSavePlatform
 }
 
 interface ScannedFile {
@@ -155,7 +163,10 @@ function isGameMetadata(value: unknown): value is GameMetadata {
     isValidTimestamp(value.createdAt) &&
     isValidTimestamp(value.updatedAt) &&
     (value.posterHash === null || isPosterHash(value.posterHash)) &&
-    (value.posterFormat === null || isSupportedPosterFormat(value.posterFormat))
+    (value.posterFormat === null || isSupportedPosterFormat(value.posterFormat)) &&
+    (value.converterId === undefined ||
+      value.converterId === null ||
+      isCloudConverterId(value.converterId))
   )
 }
 
@@ -165,6 +176,7 @@ function isStoredTransaction(value: unknown): value is StoredTransaction {
     isOpaqueId(value.transactionId) &&
     isValidTimestamp(value.createdAt) &&
     isValidTimestamp(value.expiresAt) &&
+    (value.platform === undefined || isCloudSavePlatform(value.platform)) &&
     isCloudCreateTransactionRequest({
       expectedRevision: value.expectedRevision,
       shouldBackup: value.shouldBackup,
@@ -375,6 +387,20 @@ async function scanDirectoryTree(
   return { entries, files }
 }
 
+async function scanDirectoryTreeOptional(
+  currentDir: string,
+  maxFiles: number,
+): Promise<{ readonly entries: readonly SyncEntry[]; readonly files: readonly ScannedFile[] }> {
+  try {
+    return await scanDirectoryTree(currentDir, maxFiles)
+  } catch (error) {
+    if (hasFsCode(error, 'ENOENT')) {
+      return { entries: [], files: [] }
+    }
+    throw error
+  }
+}
+
 async function computeDirectoryStats(directory: string): Promise<number> {
   let total = 0
   const walk = async (dirPath: string): Promise<void> => {
@@ -401,14 +427,32 @@ async function computeDirectoryStats(directory: string): Promise<number> {
   return total
 }
 
+/** 更新云端游戏元数据时的可修改字段。 */
+export interface UpdateCloudGamePatch {
+  readonly name?: string
+  readonly converterId?: string | null
+}
+
 /** 管理自托管云端存档、上传事务与历史备份的存储引擎。 */
 export class CloudStorage {
   private readonly config: CloudServerConfig
+  private readonly converters: SaveBridgeManager
   private readonly locks = new KeyedAsyncLock()
   private serverMeta: ServerMetadata | null = null
 
-  constructor(config: CloudServerConfig) {
+  constructor(config: CloudServerConfig, converters = new SaveBridgeManager(config)) {
     this.config = config
+    this.converters = converters
+  }
+
+  /** 列出服务端当前已发现的存档转换工具目录。 */
+  listConverters(): Promise<CloudConverterCatalog> {
+    return this.converters.listCatalog()
+  }
+
+  /** 从配置仓库拉取并刷新存档转换工具目录。 */
+  updateConverters(): Promise<CloudConverterCatalog> {
+    return this.converters.updateFromRepo()
   }
 
   /** 初始化存储根目录、服务端元数据，并清理已过期的暂存事务。 */
@@ -451,7 +495,10 @@ export class CloudStorage {
   }
 
   /** 列出指定用户目录下的全部云端游戏摘要，按最近更新时间倒序排列。 */
-  async listGames(userId: string): Promise<readonly CloudGameSummary[]> {
+  async listGames(
+    userId: string,
+    platform: CloudSavePlatform = 'windows',
+  ): Promise<readonly CloudGameSummary[]> {
     const gamesDir = this.userGamesDir(userId)
     let dirents
     try {
@@ -472,8 +519,8 @@ export class CloudStorage {
       if (!meta) {
         continue
       }
-      const currentDir = this.gameCurrentDir(userId, gameId)
-      const { files } = await scanDirectoryTree(currentDir, this.config.limits.maxFiles)
+      const { currentDir } = this.resolvePlatformDirs(userId, gameId, meta, platform)
+      const { files } = await scanDirectoryTreeOptional(currentDir, this.config.limits.maxFiles)
       const totalBytes = files.reduce((sum, file) => sum + file.sizeBytes, 0)
       summaries.push({
         gameId: meta.gameId,
@@ -483,6 +530,7 @@ export class CloudStorage {
         fileCount: files.length,
         totalBytes,
         posterHash: meta.posterHash,
+        converterId: meta.converterId ?? null,
       })
     }
     summaries.sort((left, right) => right.updatedAt - left.updatedAt)
@@ -515,6 +563,7 @@ export class CloudStorage {
       updatedAt: now,
       posterHash: null,
       posterFormat: null,
+      converterId: null,
     }
     await mkdir(this.gameCurrentDir(userId, gameId), { recursive: true })
     await mkdir(this.gameBackupsDir(userId, gameId), { recursive: true })
@@ -528,42 +577,78 @@ export class CloudStorage {
       fileCount: 0,
       totalBytes: 0,
       posterHash: null,
+      converterId: null,
     }
   }
 
-  /** 修改云端游戏名称。 */
-  async renameGame(userId: string, gameId: string, name: string): Promise<CloudGameSummary> {
-    if (
-      !isOpaqueId(gameId) ||
-      !isNonEmptyText(name) ||
-      name.trim().length > CLOUD_LIMITS.maxNameLength
-    ) {
-      throw new CloudServerError('invalid-request', 'Invalid cloud game ID or name.')
+  /** 修改云端游戏名称或绑定的存档转换工具。 */
+  async updateGame(
+    userId: string,
+    gameId: string,
+    patch: UpdateCloudGamePatch,
+    platform: CloudSavePlatform = 'windows',
+  ): Promise<CloudGameSummary> {
+    if (!isOpaqueId(gameId)) {
+      throw new CloudServerError('invalid-request', 'Invalid cloud game ID.')
     }
+    if (patch.name === undefined && patch.converterId === undefined) {
+      throw new CloudServerError('invalid-request', 'No cloud game fields to update.')
+    }
+    if (
+      patch.name !== undefined &&
+      (!isNonEmptyText(patch.name) || patch.name.trim().length > CLOUD_LIMITS.maxNameLength)
+    ) {
+      throw new CloudServerError('invalid-request', 'Invalid cloud game name.')
+    }
+    if (patch.converterId !== undefined && patch.converterId !== null) {
+      await this.converters.requireConverter(patch.converterId)
+    }
+
     return this.locks.runExclusive(this.lockKey(userId, gameId), async () => {
       const meta = await this.requireGameMeta(userId, gameId)
-      const existing = await this.listGames(userId)
-      const targetNameKey = normalizeGameNameKey(name)
-      if (
-        existing.some(
-          (item) => item.gameId !== gameId && normalizeGameNameKey(item.name) === targetNameKey,
-        )
-      ) {
-        throw new CloudServerError(
-          'name-conflict',
-          'A cloud game with the same name already exists.',
-        )
+      if (patch.name !== undefined) {
+        const existing = await this.listGames(userId, platform)
+        const targetNameKey = normalizeGameNameKey(patch.name)
+        if (
+          existing.some(
+            (item) => item.gameId !== gameId && normalizeGameNameKey(item.name) === targetNameKey,
+          )
+        ) {
+          throw new CloudServerError(
+            'name-conflict',
+            'A cloud game with the same name already exists.',
+          )
+        }
       }
+      const nextConverterId =
+        patch.converterId !== undefined ? patch.converterId : (meta.converterId ?? null)
       const next: GameMetadata = {
         ...meta,
-        name: name.trim(),
+        name: patch.name !== undefined ? patch.name.trim() : meta.name,
+        converterId: nextConverterId,
         updatedAt: Date.now(),
       }
+      if (nextConverterId !== null) {
+        const switchCurrent = this.gameSwitchCurrentDir(userId, gameId)
+        await mkdir(switchCurrent, { recursive: true })
+        await mkdir(this.gameSwitchBackupsDir(userId, gameId), { recursive: true })
+        if ((meta.converterId ?? null) !== nextConverterId) {
+          const { files: winFiles } = await scanDirectoryTreeOptional(
+            this.gameCurrentDir(userId, gameId),
+            this.config.limits.maxFiles,
+          )
+          const { files: switchFiles } = await scanDirectoryTreeOptional(
+            switchCurrent,
+            this.config.limits.maxFiles,
+          )
+          if (winFiles.length > 0 && switchFiles.length === 0) {
+            await this.publishCrossPlatformConversion(userId, gameId, next, 'windows')
+          }
+        }
+      }
       await writeJsonAtomic(this.gameMetaPath(userId, gameId), next)
-      const { files } = await scanDirectoryTree(
-        this.gameCurrentDir(userId, gameId),
-        this.config.limits.maxFiles,
-      )
+      const { currentDir } = this.resolvePlatformDirs(userId, gameId, next, platform)
+      const { files } = await scanDirectoryTreeOptional(currentDir, this.config.limits.maxFiles)
       return {
         gameId: next.gameId,
         name: next.name,
@@ -572,8 +657,14 @@ export class CloudStorage {
         fileCount: files.length,
         totalBytes: files.reduce((sum, file) => sum + file.sizeBytes, 0),
         posterHash: next.posterHash,
+        converterId: next.converterId ?? null,
       }
     })
+  }
+
+  /** 修改云端游戏名称。 */
+  renameGame(userId: string, gameId: string, name: string): Promise<CloudGameSummary> {
+    return this.updateGame(userId, gameId, { name })
   }
 
   /** 删除云端游戏及其全部存档、备份、暂存事务与封面。 */
@@ -653,16 +744,18 @@ export class CloudStorage {
   }
 
   /** 扫描云端游戏当前存档目录，返回标准 SyncSnapshot 与当前 revision。 */
-  async scanGame(userId: string, gameId: string): Promise<CloudGameSnapshot> {
+  async scanGame(
+    userId: string,
+    gameId: string,
+    platform: CloudSavePlatform = 'windows',
+  ): Promise<CloudGameSnapshot> {
     if (!isOpaqueId(gameId)) {
       throw new CloudServerError('invalid-request', 'Invalid cloud game ID.')
     }
     const serverMeta = this.requireServerMeta()
     const meta = await this.requireGameMeta(userId, gameId)
-    const { entries } = await scanDirectoryTree(
-      this.gameCurrentDir(userId, gameId),
-      this.config.limits.maxFiles,
-    )
+    const { currentDir } = this.resolvePlatformDirs(userId, gameId, meta, platform)
+    const { entries } = await scanDirectoryTreeOptional(currentDir, this.config.limits.maxFiles)
     const observedAt = Date.now()
     const snapshot: SyncSnapshot = {
       schemaVersion: SYNC_SCHEMA_VERSION,
@@ -690,6 +783,7 @@ export class CloudStorage {
     userId: string,
     gameId: string,
     request: CloudCreateTransactionRequest,
+    platform: CloudSavePlatform = 'windows',
   ): Promise<CloudTransactionCreated> {
     if (!isOpaqueId(gameId) || !isCloudCreateTransactionRequest(request)) {
       throw new CloudServerError('invalid-request', 'Invalid upload transaction request.')
@@ -724,6 +818,7 @@ export class CloudStorage {
       transactionId,
       createdAt: now,
       expiresAt,
+      platform,
     }
     const txDir = this.transactionDir(userId, gameId, transactionId)
     await mkdir(txDir, { recursive: true })
@@ -809,7 +904,8 @@ export class CloudStorage {
   }
 
   /**
-   * 在游戏写锁下提交上传事务：复核版本号与暂存文件，按需创建云端备份，原子发布变更并递增 revision。
+   * 在游戏写锁下提交上传事务：复核版本号与暂存文件，按需创建云端备份，原子发布变更并递增 revision；
+   * 若游戏启用了存档转换工具，随后自动转换并发布共存的另一平台存档。
    *
    * @throws CloudServerError 版本号冲突、暂存不完整或写入冲突时抛出。
    */
@@ -817,6 +913,7 @@ export class CloudStorage {
     userId: string,
     gameId: string,
     txId: string,
+    platform: CloudSavePlatform = 'windows',
   ): Promise<CloudTransactionCommitResult> {
     if (!isOpaqueId(gameId) || !isOpaqueId(txId)) {
       throw new CloudServerError('invalid-request', 'Invalid game or transaction ID.')
@@ -824,6 +921,13 @@ export class CloudStorage {
     return this.locks.runExclusive(this.lockKey(userId, gameId), async () => {
       const meta = await this.requireGameMeta(userId, gameId)
       const tx = await this.readActiveTransaction(userId, gameId, txId)
+      const txPlatform: CloudSavePlatform = tx.platform ?? 'windows'
+      if (txPlatform !== platform) {
+        throw new CloudServerError(
+          'invalid-request',
+          'Upload transaction platform does not match commit request.',
+        )
+      }
       if (meta.revision !== tx.expectedRevision) {
         await rm(this.transactionDir(userId, gameId, txId), { recursive: true, force: true })
         throw new CloudServerError('revision-conflict', 'Cloud revision changed before commit.')
@@ -853,13 +957,14 @@ export class CloudStorage {
         }
       }
 
-      const currentDir = this.gameCurrentDir(userId, gameId)
+      const { currentDir, backupsDir } = this.resolvePlatformDirs(userId, gameId, meta, txPlatform)
+      await mkdir(currentDir, { recursive: true })
       await this.verifyTransactionTargetState(currentDir, tx)
 
       let backupId: string | null = null
       let backupFileCount: number | null = null
       if (tx.shouldBackup) {
-        const backup = await this.createBackupFromCurrent(userId, gameId, 'copy')
+        const backup = await this.createBackupFromDirectory(currentDir, backupsDir, gameId, 'copy')
         backupId = backup.backupId
         backupFileCount = backup.backupFileCount
       }
@@ -925,11 +1030,19 @@ export class CloudStorage {
       await writeJsonAtomic(this.gameMetaPath(userId, gameId), nextMeta)
       await rm(txDir, { recursive: true, force: true })
 
+      const conversion = await this.publishCrossPlatformConversion(
+        userId,
+        gameId,
+        nextMeta,
+        txPlatform,
+      )
+
       return {
         revision: nextMeta.revision,
         backupId,
         backupFileCount,
         updatedAt,
+        ...(conversion ? { conversion } : {}),
       }
     })
   }
@@ -953,6 +1066,7 @@ export class CloudStorage {
     gameId: string,
     relativePath: readonly string[],
     expectedRevision?: number,
+    platform: CloudSavePlatform = 'windows',
   ): Promise<OpenedCloudFile> {
     if (!isOpaqueId(gameId) || !isCloudRelativePath(relativePath)) {
       throw new CloudServerError('invalid-request', 'Invalid game ID or file path.')
@@ -961,7 +1075,8 @@ export class CloudStorage {
     if (expectedRevision !== undefined && meta.revision !== expectedRevision) {
       throw new CloudServerError('revision-conflict', 'Cloud revision changed before download.')
     }
-    const targetPath = await resolveSafePath(this.gameCurrentDir(userId, gameId), relativePath, {
+    const { currentDir } = this.resolvePlatformDirs(userId, gameId, meta, platform)
+    const targetPath = await resolveSafePath(currentDir, relativePath, {
       mustExist: true,
       expectedKind: 'file',
     })
@@ -980,12 +1095,16 @@ export class CloudStorage {
   }
 
   /** 列出云端游戏的完整备份轮次与不完整残留轮次。 */
-  async listBackups(userId: string, gameId: string): Promise<CloudBackupList> {
+  async listBackups(
+    userId: string,
+    gameId: string,
+    platform: CloudSavePlatform = 'windows',
+  ): Promise<CloudBackupList> {
     if (!isOpaqueId(gameId)) {
       throw new CloudServerError('invalid-request', 'Invalid cloud game ID.')
     }
-    await this.requireGameMeta(userId, gameId)
-    const backupsDir = this.gameBackupsDir(userId, gameId)
+    const meta = await this.requireGameMeta(userId, gameId)
+    const { backupsDir } = this.resolvePlatformDirs(userId, gameId, meta, platform)
     let dirents
     try {
       dirents = await readdir(backupsDir, { withFileTypes: true })
@@ -1032,12 +1151,14 @@ export class CloudStorage {
     userId: string,
     gameId: string,
     backupId: string,
+    platform: CloudSavePlatform = 'windows',
   ): Promise<SyncBackupManifest> {
     if (!isOpaqueId(gameId) || !isOpaqueId(backupId)) {
       throw new CloudServerError('invalid-request', 'Invalid game or backup ID.')
     }
-    await this.requireGameMeta(userId, gameId)
-    const roundDir = join(this.gameBackupsDir(userId, gameId), backupId)
+    const meta = await this.requireGameMeta(userId, gameId)
+    const { backupsDir } = this.resolvePlatformDirs(userId, gameId, meta, platform)
+    const roundDir = join(backupsDir, backupId)
     const manifest = await this.readVerifiedBackupManifest(roundDir, gameId, backupId)
     if (!manifest) {
       throw new CloudServerError('not-found', 'Cloud backup was not found or is incomplete.')
@@ -1051,17 +1172,20 @@ export class CloudStorage {
     gameId: string,
     backupId: string,
     relativePath: readonly string[],
+    platform: CloudSavePlatform = 'windows',
   ): Promise<OpenedCloudFile> {
     if (!isCloudRelativePath(relativePath)) {
       throw new CloudServerError('invalid-request', 'Invalid backup file path.')
     }
-    const manifest = await this.readBackupManifest(userId, gameId, backupId)
+    const meta = await this.requireGameMeta(userId, gameId)
+    const { backupsDir } = this.resolvePlatformDirs(userId, gameId, meta, platform)
+    const manifest = await this.readBackupManifest(userId, gameId, backupId, platform)
     const key = syncPathKey(relativePath)
     const entry = manifest.files.find((file) => syncPathKey(file.path) === key)
     if (!entry) {
       throw new CloudServerError('not-found', 'File does not exist in cloud backup.')
     }
-    const filePath = join(this.gameBackupsDir(userId, gameId), backupId, 'files', entry.fileId)
+    const filePath = join(backupsDir, backupId, 'files', entry.fileId)
     const stats = await lstat(filePath)
     if (!stats.isFile() || stats.isSymbolicLink() || stats.size !== entry.sizeBytes) {
       throw new CloudServerError('backup-unavailable', 'Cloud backup file is damaged.')
@@ -1086,6 +1210,7 @@ export class CloudStorage {
     gameId: string,
     backupId: string,
     expectedRevision: number,
+    platform: CloudSavePlatform = 'windows',
   ): Promise<CloudBackupRestoreResult> {
     if (!isOpaqueId(gameId) || !isOpaqueId(backupId)) {
       throw new CloudServerError('invalid-request', 'Invalid game or backup ID.')
@@ -1098,17 +1223,22 @@ export class CloudStorage {
           'Cloud revision changed before backup restore.',
         )
       }
-      const roundDir = join(this.gameBackupsDir(userId, gameId), backupId)
+      const { currentDir, backupsDir } = this.resolvePlatformDirs(userId, gameId, meta, platform)
+      const roundDir = join(backupsDir, backupId)
       const manifest = await this.readVerifiedBackupManifest(roundDir, gameId, backupId)
       if (!manifest) {
         throw new CloudServerError('backup-unavailable', 'Cloud backup is unavailable.')
       }
 
-      const protection = await this.createBackupFromCurrent(userId, gameId, 'restore', {
-        shouldSkipRotate: true,
-      })
-      const currentDir = this.gameCurrentDir(userId, gameId)
-      const { entries: currentEntries } = await scanDirectoryTree(
+      await mkdir(currentDir, { recursive: true })
+      const protection = await this.createBackupFromDirectory(
+        currentDir,
+        backupsDir,
+        gameId,
+        'restore',
+        { shouldSkipRotate: true },
+      )
+      const { entries: currentEntries } = await scanDirectoryTreeOptional(
         currentDir,
         this.config.limits.maxFiles,
       )
@@ -1162,23 +1292,37 @@ export class CloudStorage {
         updatedAt,
       }
       await writeJsonAtomic(this.gameMetaPath(userId, gameId), nextMeta)
-      await this.rotateBackups(this.gameBackupsDir(userId, gameId), gameId)
+      await this.rotateBackups(backupsDir, gameId)
+
+      const conversion = await this.publishCrossPlatformConversion(
+        userId,
+        gameId,
+        nextMeta,
+        platform,
+      )
       return {
         revision: nextMeta.revision,
         protectionBackupId: protection.backupId,
         updatedAt,
+        ...(conversion ? { conversion } : {}),
       }
     })
   }
 
   /** 删除指定云端备份轮次。 */
-  async deleteBackup(userId: string, gameId: string, backupId: string): Promise<void> {
+  async deleteBackup(
+    userId: string,
+    gameId: string,
+    backupId: string,
+    platform: CloudSavePlatform = 'windows',
+  ): Promise<void> {
     if (!isOpaqueId(gameId) || !isOpaqueId(backupId)) {
       throw new CloudServerError('invalid-request', 'Invalid game or backup ID.')
     }
     await this.locks.runExclusive(this.lockKey(userId, gameId), async () => {
-      await this.requireGameMeta(userId, gameId)
-      const roundDir = join(this.gameBackupsDir(userId, gameId), backupId)
+      const meta = await this.requireGameMeta(userId, gameId)
+      const { backupsDir } = this.resolvePlatformDirs(userId, gameId, meta, platform)
+      const roundDir = join(backupsDir, backupId)
       await rm(roundDir, { recursive: true, force: true })
     })
   }
@@ -1304,21 +1448,20 @@ export class CloudStorage {
     throw new CloudServerError('name-conflict', 'Target directory is not empty.')
   }
 
-  private async createBackupFromCurrent(
-    userId: string,
+  private async createBackupFromDirectory(
+    currentDir: string,
+    backupsDir: string,
     gameId: string,
     reason: SyncBackupReason,
     options?: { readonly shouldSkipRotate?: boolean },
   ): Promise<{ readonly backupId: string | null; readonly backupFileCount: number | null }> {
     const serverMeta = this.requireServerMeta()
-    const currentDir = this.gameCurrentDir(userId, gameId)
-    const { files } = await scanDirectoryTree(currentDir, this.config.limits.maxFiles)
+    const { files } = await scanDirectoryTreeOptional(currentDir, this.config.limits.maxFiles)
     if (files.length === 0) {
       return { backupId: null, backupFileCount: null }
     }
 
     const backupId = randomUUID()
-    const backupsDir = this.gameBackupsDir(userId, gameId)
     await mkdir(backupsDir, { recursive: true })
     const existingBackups = await this.listCompleteBackups(backupsDir, gameId)
     const latestCreatedAt = existingBackups[0]?.createdAt ?? 0
@@ -1364,6 +1507,108 @@ export class CloudStorage {
       await this.rotateBackups(backupsDir, gameId)
     }
     return { backupId, backupFileCount: manifestFiles.length }
+  }
+
+  private async publishCrossPlatformConversion(
+    userId: string,
+    gameId: string,
+    meta: GameMetadata,
+    sourcePlatform: CloudSavePlatform,
+  ): Promise<CloudConversionOutcome | null> {
+    if (!meta.converterId) {
+      return null
+    }
+    const sourceDirs = this.resolvePlatformDirs(userId, gameId, meta, sourcePlatform)
+    const { files: sourceFiles } = await scanDirectoryTreeOptional(
+      sourceDirs.currentDir,
+      this.config.limits.maxFiles,
+    )
+    if (sourceFiles.length === 0) {
+      return null
+    }
+    const targetPlatform: CloudSavePlatform = sourcePlatform === 'windows' ? 'switch' : 'windows'
+    const targetDirs = this.resolvePlatformDirs(userId, gameId, meta, targetPlatform)
+    const workDir = join(this.gameStagingDir(userId, gameId), `.convert-${randomUUID()}`)
+    await mkdir(workDir, { recursive: true })
+    try {
+      const result = await this.converters.convertSave({
+        converterId: meta.converterId,
+        sourcePlatform,
+        sourceDir: sourceDirs.currentDir,
+        existingTargetDir: targetDirs.currentDir,
+        workDir,
+      })
+      if (result.outcome.status !== 'failed' && result.files.length > 0) {
+        await mkdir(targetDirs.currentDir, { recursive: true })
+        await mkdir(targetDirs.backupsDir, { recursive: true })
+        await this.createBackupFromDirectory(
+          targetDirs.currentDir,
+          targetDirs.backupsDir,
+          gameId,
+          'copy',
+        )
+        if (targetPlatform === 'switch') {
+          await this.clearDirectoryForConvertedReplacement(targetDirs.currentDir)
+        }
+        const writtenAt = Date.now()
+        for (const item of result.files) {
+          const targetPath = await resolveSafePath(targetDirs.currentDir, item.path, {
+            mustExist: false,
+            expectedKind: 'file',
+          })
+          await copyFileWithMtime(
+            item.fullPath,
+            targetPath,
+            writtenAt,
+            writeCandidateName('copy', randomUUID()),
+          )
+        }
+      }
+      return result.outcome
+    } finally {
+      await rm(workDir, { recursive: true, force: true }).catch(() => undefined)
+    }
+  }
+
+  private async clearDirectoryForConvertedReplacement(dirPath: string): Promise<void> {
+    const { entries } = await scanDirectoryTreeOptional(dirPath, this.config.limits.maxFiles)
+    for (const entry of entries) {
+      if (entry.kind === 'file') {
+        await unlink(join(dirPath, ...entry.path)).catch((error) => {
+          if (!hasFsCode(error, 'ENOENT')) {
+            throw error
+          }
+        })
+      }
+    }
+    const dirs = entries
+      .filter((entry) => entry.kind === 'directory')
+      .sort((left, right) =>
+        left.path.length !== right.path.length
+          ? right.path.length - left.path.length
+          : compareSyncPaths(right.path, left.path),
+      )
+    for (const dirEntry of dirs) {
+      await this.removeEmptyOrNomediaDirectory(join(dirPath, ...dirEntry.path))
+    }
+  }
+
+  private resolvePlatformDirs(
+    userId: string,
+    gameId: string,
+    meta: GameMetadata,
+    platform: CloudSavePlatform,
+  ): { readonly currentDir: string; readonly backupsDir: string } {
+    if (!meta.converterId || platform === 'windows') {
+      return {
+        currentDir: this.gameCurrentDir(userId, gameId),
+        backupsDir: this.gameBackupsDir(userId, gameId),
+      }
+    }
+    return {
+      currentDir: this.gameSwitchCurrentDir(userId, gameId),
+      backupsDir: this.gameSwitchBackupsDir(userId, gameId),
+    }
   }
 
   private async listCompleteBackups(
@@ -1507,6 +1752,14 @@ export class CloudStorage {
 
   private gameBackupsDir(userId: string, gameId: string): string {
     return join(this.gameDir(userId, gameId), 'backups')
+  }
+
+  private gameSwitchCurrentDir(userId: string, gameId: string): string {
+    return join(this.gameDir(userId, gameId), 'platforms', 'switch', 'current')
+  }
+
+  private gameSwitchBackupsDir(userId: string, gameId: string): string {
+    return join(this.gameDir(userId, gameId), 'platforms', 'switch', 'backups')
   }
 
   private gameStagingDir(userId: string, gameId: string): string {

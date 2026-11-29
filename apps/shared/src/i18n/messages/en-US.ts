@@ -590,4 +590,20 @@ export const enUS: Messages = {
   'cloud.deleteBackupConfirm':
     'Delete this cloud backup round without affecting current cloud saves.',
   'cloud.incompleteBackups': ({ count }) => `Found ${count} incomplete cloud backup(s).`,
+  'cloud.convertersUpdate': 'Update converters',
+  'cloud.convertersUpdated': ({ count }) => `Converters updated (${count} available)`,
+  'cloud.converterSetting': 'Save converter',
+  'cloud.converterModalTitle': 'Configure save converter',
+  'cloud.converterDisabled': 'Disabled',
+  'cloud.converterEnabledTag': ({ name }) => `Converter: ${name}`,
+  'cloud.converterSaved': 'Save converter updated',
+  'cloud.converterUnavailableHint':
+    'No save converters detected on this server. Try updating converters or check the server SaveBridge directory.',
+  'cloud.conversionSucceeded': ({ platform }) => `Generated coexisting ${platform} saves`,
+  'cloud.conversionPartial': ({ converted, failed, platform }) =>
+    `Source saves uploaded; ${platform} conversion partially succeeded (${converted} converted, ${failed} failed)`,
+  'cloud.conversionFailed': ({ message }) =>
+    `Source saves uploaded, but cross-platform conversion failed: ${message}`,
+  'cloud.platformWindows': 'Windows',
+  'cloud.platformSwitch': 'Switch',
 }

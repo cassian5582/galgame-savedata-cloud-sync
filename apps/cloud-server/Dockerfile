@@ -19,18 +19,22 @@ FROM node:22-alpine AS runner
 
 WORKDIR /app
 
+RUN apk add --no-cache python3 git
+
 ENV NODE_ENV=production
 ENV CLOUD_HOST=0.0.0.0
 ENV CLOUD_PORT=8787
 ENV CLOUD_DATA_DIR=/data
+ENV CLOUD_CONVERTERS_DIR=/savebridge
+ENV CLOUD_CONVERTERS_REPO_URL=https://github.com/cassian5582/SaveBridge.git
 
-RUN mkdir -p /data && chown -R node:node /app /data
+RUN mkdir -p /data /savebridge && chown -R node:node /app /data /savebridge
 
 COPY --from=builder --chown=node:node /workspace/apps/cloud-server/dist/index.mjs /app/index.mjs
 
 USER node
 
-VOLUME ["/data"]
+VOLUME ["/data", "/savebridge"]
 EXPOSE 8787
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

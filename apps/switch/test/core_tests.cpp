@@ -46,6 +46,7 @@ class StubHttpTransport : public HttpTransport {
   struct CallRecord {
     std::string method;
     std::string url;
+    std::map<std::string, std::string> headers;
     std::string body;
   };
 
@@ -56,9 +57,9 @@ class StubHttpTransport : public HttpTransport {
 
   Result<HttpResponse> Request(const std::string& method,
                                const std::string& url,
-                               const std::map<std::string, std::string>&,
+                               const std::map<std::string, std::string>& headers,
                                const std::string& body) override {
-    calls.push_back(CallRecord{method, url, body});
+    calls.push_back(CallRecord{method, url, headers, body});
     if (next_responses.empty()) {
       return Result<HttpResponse>::Err("network-failure", "No stubbed response configured.");
     }
@@ -68,7 +69,7 @@ class StubHttpTransport : public HttpTransport {
   }
 
   Result<HttpResponse> UploadFile(const std::string& url,
-                                  const std::map<std::string, std::string>&,
+                                  const std::map<std::string, std::string>& headers,
                                   const std::string& local_file_path) override {
     std::ifstream in(local_file_path, std::ios::binary);
     if (!in.is_open()) {
@@ -76,7 +77,7 @@ class StubHttpTransport : public HttpTransport {
     }
     const std::string content((std::istreambuf_iterator<char>(in)),
                               std::istreambuf_iterator<char>());
-    calls.push_back(CallRecord{"PUT", url, content});
+    calls.push_back(CallRecord{"PUT", url, headers, content});
     if (next_responses.empty()) {
       return Result<HttpResponse>::Err("network-failure", "No stubbed upload response.");
     }
@@ -86,9 +87,9 @@ class StubHttpTransport : public HttpTransport {
   }
 
   Result<HttpResponse> DownloadFile(const std::string& url,
-                                    const std::map<std::string, std::string>&,
+                                    const std::map<std::string, std::string>& headers,
                                     const std::string& local_dest_path) override {
-    calls.push_back(CallRecord{"GET", url, ""});
+    calls.push_back(CallRecord{"GET", url, headers, ""});
     const auto it = download_payloads.find(url);
     if (it == download_payloads.end()) {
       return Result<HttpResponse>::Ok(HttpResponse{
@@ -249,16 +250,20 @@ void TestCloudClientFlows() {
   StubHttpTransport transport;
   CloudClient client(cfg, transport);
 
-  // 1. FindOrCreateGame 命中规范化同名已有游戏。
+  // 1. FindOrCreateGame 命中规范化同名已有游戏，并附带 switch 平台标识与 converterId。
   transport.next_responses.push_back(HttpResponse{
       200,
       {{"x-cloud-protocol-version", "1"}},
-      R"({"status":"success","value":[{"gameId":"cg-1","name":"Summer Pockets","revision":2,"updatedAt":1000,"fileCount":1,"totalBytes":18,"posterHash":null}]})",
+      R"({"status":"success","value":[{"gameId":"cg-1","name":"Summer Pockets","revision":2,"updatedAt":1000,"fileCount":1,"totalBytes":18,"posterHash":null,"converterId":"WITCH ON THE HOLY NIGHT"}]})",
   });
   auto found = client.FindOrCreateGame("  summer pockets ");
   assert(found.IsOk());
   assert(found.Value().game_id == "cg-1");
   assert(found.Value().revision == 2);
+  assert(found.Value().converter_id.has_value());
+  assert(*found.Value().converter_id == "WITCH ON THE HOLY NIGHT");
+  assert(!transport.calls.empty());
+  assert(transport.calls.back().headers.at("x-cloud-platform") == "switch");
 
   // 2. UploadByPlan 完整事务流（创建事务 -> 上传文件 -> 提交）。
   CloudSnapshot empty_snap{"cg-1", 2, 1000, {}};
@@ -280,12 +285,15 @@ void TestCloudClientFlows() {
   transport.next_responses.push_back(HttpResponse{
       200,
       {{"x-cloud-protocol-version", "1"}},
-      R"({"status":"success","value":{"revision":3,"backupId":"bk-1","backupFileCount":1,"updatedAt":2000}})",
+      R"({"status":"success","value":{"revision":3,"backupId":"bk-1","backupFileCount":1,"updatedAt":2000,"conversion":{"converterId":"WITCH ON THE HOLY NIGHT","sourcePlatform":"switch","targetPlatform":"windows","status":"succeeded","convertedRecords":1,"failedRecords":0,"message":null}}})",
   });
   auto commit = client.UploadByPlan("cg-1", 2, true, (work / "local").string(), plan.Value());
   assert(commit.IsOk());
   assert(commit.Value().revision == 3);
   assert(commit.Value().backup_id == "bk-1");
+  assert(commit.Value().conversion.has_value());
+  assert(commit.Value().conversion->target_platform == "windows");
+  assert(commit.Value().conversion->status == "succeeded");
 
   // 3. DownloadByPlan 成功核对 SHA-256；校验和不匹配时必须拒绝。
   CloudSnapshot remote_dl{"cg-1", 3, 2000, {FileEntry{{"save01.dat"}, false, payload.size(), std::nullopt, ""}}};

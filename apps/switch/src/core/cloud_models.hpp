@@ -129,6 +129,19 @@ struct CloudGameSummary {
   std::int64_t file_count = 0;
   std::int64_t total_bytes = 0;
   std::optional<std::string> poster_hash;
+  /// 启用的云端存档转换工具标识；未启用时为空。
+  std::optional<std::string> converter_id;
+};
+
+/// 服务端在上传或回滚后自动转换另一平台存档的结果。
+struct CloudConversionOutcome {
+  std::string converter_id;
+  std::string source_platform;
+  std::string target_platform;
+  std::string status;
+  std::int64_t converted_records = 0;
+  std::int64_t failed_records = 0;
+  std::optional<std::string> message;
 };
 
 /// 扫描快照中的文件或目录条目。
@@ -218,6 +231,7 @@ struct CloudCommitResult {
   std::int64_t revision = 0;
   std::optional<std::string> backup_id;
   std::int64_t updated_at = 0;
+  std::optional<CloudConversionOutcome> conversion;
 };
 
 /// 云端备份回滚结果。
@@ -225,6 +239,7 @@ struct CloudRestoreResult {
   std::int64_t revision = 0;
   std::optional<std::string> protection_backup_id;
   std::int64_t updated_at = 0;
+  std::optional<CloudConversionOutcome> conversion;
 };
 
 }  // namespace savedata_sync::sw

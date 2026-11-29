@@ -18,7 +18,6 @@ tags: [模块状态, 开发进度]
 
 | 模块 | 状态 | 负责人 | 相关文件 | 边界与风险 | 下一步 |
 | --- | --- | --- | --- | --- | --- |
-| 云同步服务端 | done | 维护者 | `apps/cloud-server/` | 支持自托管静态 `token` 认证、游戏存档、备份、封面和事务上传；新公网实例已完成容器重建、HTTPS 证书更新和 Token 访问复验 | 维护者验收 |
 | 桌面端云同步 | done | 维护者 | `apps/desktop/src/backend/cloud-*.ts`、`apps/desktop/src/bridge/cloud-bridge.ts`、`apps/desktop/src/renderer/src/features/cloud/` | 支持自托管服务器管理、Token 保存、云端游戏与双向同步、备份和恢复；Windows/Linux 图形界面仍需实际启动验收 | 在目标桌面环境补充界面联调验收 |
 | Android 端云同步与游戏库 | active | 维护者 | `apps/mobile/` | 游戏添加、导入、重命名和保存统一按规范化名称判重，游戏页按目录最新文件修改时间排序；云同步和真实 Android 验收尚未完成 | 实现 Java 云客户端插件、Token 云同步页面，并在真机验收 |
 | Switch 大气层客户端 | done | 维护者 | `apps/switch/`、`.github/workflows/switch-build.yml` | 原生 C++17 `.nro` 客户端对接 REST v1；真机读取存档和 HTTPS 连接尚未运行验证 | 在大气层真机验收 |

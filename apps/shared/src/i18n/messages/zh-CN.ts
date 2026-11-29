@@ -581,4 +581,29 @@ export const zhCN = {
   'cloud.deleteBackupConfirm': '删除选中的这轮云端备份，不影响当前云端存档。',
   'cloud.incompleteBackups': ({ count }: { count: number }): string =>
     `检测到 ${count} 份未完成的云端备份残留。`,
+  'cloud.convertersUpdate': '更新转换工具',
+  'cloud.convertersUpdated': ({ count }: { count: number }): string =>
+    `转换工具已更新，当前可用 ${count} 个`,
+  'cloud.converterSetting': '存档转换工具',
+  'cloud.converterModalTitle': '设置存档转换工具',
+  'cloud.converterDisabled': '不启用转换',
+  'cloud.converterEnabledTag': ({ name }: { name: string }): string => `转换：${name}`,
+  'cloud.converterSaved': '已更新存档转换设置',
+  'cloud.converterUnavailableHint':
+    '当前服务器未检测到可用转换工具。可先点击“更新转换工具”拉取，或检查服务端 SaveBridge 目录配置。',
+  'cloud.conversionSucceeded': ({ platform }: { platform: string }): string =>
+    `已自动生成 ${platform} 端共存存档`,
+  'cloud.conversionPartial': ({
+    converted,
+    failed,
+    platform,
+  }: {
+    converted: number
+    failed: number
+    platform: string
+  }): string => `源存档已保存，${platform} 端转换部分成功（成功 ${converted}，失败 ${failed}）`,
+  'cloud.conversionFailed': ({ message }: { message: string }): string =>
+    `源存档已保存，但跨平台转换失败：${message}`,
+  'cloud.platformWindows': 'Windows',
+  'cloud.platformSwitch': 'Switch',
 }

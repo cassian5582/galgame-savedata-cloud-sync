@@ -592,4 +592,21 @@ export const jaJP: Messages = {
     '選択したクラウドバックアップを削除します。現在のクラウドセーブには影響しません。',
   'cloud.incompleteBackups': ({ count }) =>
     `未完了のクラウドバックアップ残骸が ${count} 件あります。`,
+  'cloud.convertersUpdate': '変換ツールを更新',
+  'cloud.convertersUpdated': ({ count }) => `変換ツールを更新しました（利用可能 ${count} 件）`,
+  'cloud.converterSetting': 'セーブ変換ツール',
+  'cloud.converterModalTitle': 'セーブ変換ツールを設定',
+  'cloud.converterDisabled': '変換無効',
+  'cloud.converterEnabledTag': ({ name }) => `変換：${name}`,
+  'cloud.converterSaved': 'セーブ変換設定を更新しました',
+  'cloud.converterUnavailableHint':
+    'このサーバーで利用可能な変換ツールが見つかりません。「変換ツールを更新」を実行するかサーバー設定を確認してください。',
+  'cloud.conversionSucceeded': ({ platform }) =>
+    `${platform} 向けの共存セーブデータを自動生成しました`,
+  'cloud.conversionPartial': ({ converted, failed, platform }) =>
+    `元のセーブは保存されましたが、${platform} 向けの変換は一部のみ成功しました（成功 ${converted}、失敗 ${failed}）`,
+  'cloud.conversionFailed': ({ message }) =>
+    `元のセーブは保存されましたが、クロスプラットフォーム変換に失敗しました：${message}`,
+  'cloud.platformWindows': 'Windows',
+  'cloud.platformSwitch': 'Switch',
 }

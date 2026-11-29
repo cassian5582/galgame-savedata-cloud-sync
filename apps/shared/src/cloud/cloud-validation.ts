@@ -13,13 +13,16 @@ import {
   isArrayOf,
   isByteCount,
   isNullable,
+  isOneOf,
   isRecord,
   isText,
   isTimestamp,
 } from '../validation/data-validation.ts'
 import {
+  CLOUD_CONVERSION_STATUSES,
   CLOUD_LIMITS,
   CLOUD_PROTOCOL_VERSION,
+  CLOUD_SAVE_PLATFORMS,
   CLOUD_SECRETS_SCHEMA_VERSION,
   CLOUD_SERVERS_SCHEMA_VERSION,
 } from './cloud-contracts.ts'
@@ -28,11 +31,15 @@ import type {
   CloudBackupRestoreRequest,
   CloudBackupRestoreResult,
   CloudBackupSummary,
+  CloudConversionOutcome,
+  CloudConverterCatalog,
+  CloudConverterInfo,
   CloudCreateTransactionRequest,
   CloudGameBinding,
   CloudGameSnapshot,
   CloudGameSummary,
   CloudHealthInfo,
+  CloudSavePlatform,
   CloudSecretsConfig,
   CloudServerLimits,
   CloudServersConfig,
@@ -43,8 +50,94 @@ import type {
 } from './cloud-contracts.ts'
 import { normalizeCloudBaseUrl } from './cloud-url.ts'
 
+function hasShapeWithOptional(
+  value: unknown,
+  requiredKeys: readonly string[],
+  optionalKeys: readonly string[],
+): value is Record<string, unknown> {
+  if (!isRecord(value)) {
+    return false
+  }
+  const keys = Object.keys(value)
+  return (
+    requiredKeys.every((key) => Object.hasOwn(value, key)) &&
+    keys.every((key) => requiredKeys.includes(key) || optionalKeys.includes(key))
+  )
+}
+
 function isCloudName(value: unknown): value is string {
   return isText(value) && value.length <= CLOUD_LIMITS.maxNameLength
+}
+
+/** 校验云同步平台标识（windows 或 switch）。 */
+export function isCloudSavePlatform(value: unknown): value is CloudSavePlatform {
+  return isOneOf(value, CLOUD_SAVE_PLATFORMS)
+}
+
+/** 校验云端存档转换工具标识：禁止路径分隔符、控制字符与隐藏目录前缀。 */
+export function isCloudConverterId(value: unknown): value is string {
+  if (
+    typeof value !== 'string' ||
+    value.trim() !== value ||
+    value.length === 0 ||
+    value.length > CLOUD_LIMITS.maxNameLength ||
+    value.startsWith('.') ||
+    /[\\/\uD800-\uDFFF]/u.test(value)
+  ) {
+    return false
+  }
+  for (let index = 0; index < value.length; index++) {
+    const code = value.charCodeAt(index)
+    if (code <= 0x1f || code === 0x7f) {
+      return false
+    }
+  }
+  return true
+}
+
+/** 校验单个存档转换工具摘要。 */
+export function isCloudConverterInfo(value: unknown): value is CloudConverterInfo {
+  return (
+    hasShape(value, ['id', 'name', 'version', 'description']) &&
+    isCloudConverterId(value.id) &&
+    isCloudName(value.name) &&
+    isNullable(value.version, isText) &&
+    isNullable(value.description, isText)
+  )
+}
+
+/** 校验云端可用转换工具目录响应。 */
+export function isCloudConverterCatalog(value: unknown): value is CloudConverterCatalog {
+  return (
+    hasShape(value, ['converters', 'repoUrl', 'gitCommit', 'updatedAt', 'canUpdate']) &&
+    isArrayOf(value.converters, isCloudConverterInfo) &&
+    isNullable(value.repoUrl, isText) &&
+    isNullable(value.gitCommit, isText) &&
+    isNullable(value.updatedAt, isTimestamp) &&
+    typeof value.canUpdate === 'boolean'
+  )
+}
+
+/** 校验跨平台存档转换结果对象。 */
+export function isCloudConversionOutcome(value: unknown): value is CloudConversionOutcome {
+  return (
+    hasShape(value, [
+      'converterId',
+      'sourcePlatform',
+      'targetPlatform',
+      'status',
+      'convertedRecords',
+      'failedRecords',
+      'message',
+    ]) &&
+    isCloudConverterId(value.converterId) &&
+    isCloudSavePlatform(value.sourcePlatform) &&
+    isCloudSavePlatform(value.targetPlatform) &&
+    isOneOf(value.status, CLOUD_CONVERSION_STATUSES) &&
+    isByteCount(value.convertedRecords) &&
+    isByteCount(value.failedRecords) &&
+    isNullable(value.message, isText)
+  )
 }
 
 function isPositiveLimit(value: unknown): value is number {
@@ -154,15 +247,11 @@ export function isCloudHealthInfo(value: unknown): value is CloudHealthInfo {
 /** 校验云端游戏摘要。 */
 export function isCloudGameSummary(value: unknown): value is CloudGameSummary {
   return (
-    hasShape(value, [
-      'gameId',
-      'name',
-      'revision',
-      'updatedAt',
-      'fileCount',
-      'totalBytes',
-      'posterHash',
-    ]) &&
+    hasShapeWithOptional(
+      value,
+      ['gameId', 'name', 'revision', 'updatedAt', 'fileCount', 'totalBytes', 'posterHash'],
+      ['converterId'],
+    ) &&
     isOpaqueId(value.gameId) &&
     isCloudName(value.name) &&
     isCloudRevision(value.revision) &&
@@ -170,7 +259,8 @@ export function isCloudGameSummary(value: unknown): value is CloudGameSummary {
     isByteCount(value.fileCount) &&
     value.fileCount <= CLOUD_LIMITS.maxFiles &&
     isByteCount(value.totalBytes) &&
-    isNullable(value.posterHash, isPosterHash)
+    isNullable(value.posterHash, isPosterHash) &&
+    (value.converterId === undefined || isNullable(value.converterId, isCloudConverterId))
   )
 }
 
@@ -296,12 +386,17 @@ export function isCloudTransactionCommitResult(
   value: unknown,
 ): value is CloudTransactionCommitResult {
   return (
-    hasShape(value, ['revision', 'backupId', 'backupFileCount', 'updatedAt']) &&
+    hasShapeWithOptional(
+      value,
+      ['revision', 'backupId', 'backupFileCount', 'updatedAt'],
+      ['conversion'],
+    ) &&
     isCloudRevision(value.revision) &&
     isNullable(value.backupId, isOpaqueId) &&
     isNullable(value.backupFileCount, isByteCount) &&
     (value.backupId === null) === (value.backupFileCount === null) &&
-    isTimestamp(value.updatedAt)
+    isTimestamp(value.updatedAt) &&
+    (value.conversion === undefined || isNullable(value.conversion, isCloudConversionOutcome))
   )
 }
 
@@ -336,10 +431,11 @@ export function isCloudBackupRestoreRequest(value: unknown): value is CloudBacku
 /** 校验云端备份回滚响应。 */
 export function isCloudBackupRestoreResult(value: unknown): value is CloudBackupRestoreResult {
   return (
-    hasShape(value, ['revision', 'protectionBackupId', 'updatedAt']) &&
+    hasShapeWithOptional(value, ['revision', 'protectionBackupId', 'updatedAt'], ['conversion']) &&
     isCloudRevision(value.revision) &&
     isNullable(value.protectionBackupId, isOpaqueId) &&
-    isTimestamp(value.updatedAt)
+    isTimestamp(value.updatedAt) &&
+    (value.conversion === undefined || isNullable(value.conversion, isCloudConversionOutcome))
   )
 }
 

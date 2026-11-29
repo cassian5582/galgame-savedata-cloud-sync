@@ -58,7 +58,44 @@ Result<CloudGameSummary> ParseGameSummary(const JsonValue& node) {
       summary.poster_hash = std::string(*hash);
     }
   }
+  if (const auto* conv = node.Find("converterId")) {
+    if (const auto cid = conv->AsString()) {
+      summary.converter_id = std::string(*cid);
+    }
+  }
   return Result<CloudGameSummary>::Ok(std::move(summary));
+}
+
+std::optional<CloudConversionOutcome> ParseConversionOutcome(const JsonValue& parent) {
+  const auto* node = parent.Find("conversion");
+  if (!node || !node->IsObject()) {
+    return std::nullopt;
+  }
+  const auto* converter_id = node->Find("converterId");
+  const auto* source_platform = node->Find("sourcePlatform");
+  const auto* target_platform = node->Find("targetPlatform");
+  const auto* status = node->Find("status");
+  const auto* converted = node->Find("convertedRecords");
+  const auto* failed = node->Find("failedRecords");
+  if (!converter_id || !converter_id->AsString() || !source_platform ||
+      !source_platform->AsString() || !target_platform || !target_platform->AsString() ||
+      !status || !status->AsString() || !converted || !converted->AsInt64() || !failed ||
+      !failed->AsInt64()) {
+    return std::nullopt;
+  }
+  CloudConversionOutcome out;
+  out.converter_id = std::string(*converter_id->AsString());
+  out.source_platform = std::string(*source_platform->AsString());
+  out.target_platform = std::string(*target_platform->AsString());
+  out.status = std::string(*status->AsString());
+  out.converted_records = *converted->AsInt64();
+  out.failed_records = *failed->AsInt64();
+  if (const auto* msg = node->Find("message")) {
+    if (const auto m = msg->AsString()) {
+      out.message = std::string(*m);
+    }
+  }
+  return out;
 }
 
 JsonValue::Array ToJsonPathArray(const std::vector<std::string>& path) {
@@ -85,6 +122,7 @@ CloudClient::CloudClient(SwitchCloudConfig config, HttpTransport& transport)
 std::map<std::string, std::string> CloudClient::AuthHeaders(bool has_json_body) const {
   std::map<std::string, std::string> headers;
   headers.emplace("accept", "application/json");
+  headers.emplace("x-cloud-platform", "switch");
   if (!config_.token.empty()) {
     headers.emplace("authorization", "Bearer " + config_.token);
   }
@@ -419,6 +457,7 @@ Result<CloudCommitResult> CloudClient::UploadByPlan(
       out.backup_id = std::string(*s);
     }
   }
+  out.conversion = ParseConversionOutcome(commit_val.Value());
   return Result<CloudCommitResult>::Ok(std::move(out));
 }
 
@@ -556,6 +595,7 @@ Result<CloudRestoreResult> CloudClient::RestoreBackupOnCloud(const std::string& 
       out.protection_backup_id = std::string(*s);
     }
   }
+  out.conversion = ParseConversionOutcome(val.Value());
   return Result<CloudRestoreResult>::Ok(std::move(out));
 }
 

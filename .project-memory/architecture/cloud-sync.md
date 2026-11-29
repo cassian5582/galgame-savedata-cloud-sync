@@ -27,6 +27,7 @@ tags: [云同步, 服务端, REST, 备份]
 - 同步语义沿用手动触发、手选方向（本机 → 云端或云端 → 本机）与当前状态比较，不保存历史同步基线，不提供后台自动同步。
 - 文件比较继续复用 `@savedata-sync/shared` 的 `createSyncPlan`，跳过任意层级的 `.nomedia` 文件，按文件大小和 2 秒内的修改时间容差判定相同或变更。
 - 仅传输差异文件（新增或覆盖），写入端保留来源的原始 `modifiedAt`。
+- 客户端通过请求头 `X-Cloud-Platform`（`windows` 或 `switch`，缺省按 `windows`）声明平台；游戏启用了 SaveBridge 存档转换工具时，服务端按平台路由读取并自动维持 Windows 与 Switch 双平台存档共存。
 - 一期支持 `apps/cloud-server` 与桌面端（Windows、Linux）；Android 端将在二期接入同一 REST 接口。
 
 ## 2. 认证、传输安全与限额
@@ -72,19 +73,24 @@ tags: [云同步, 服务端, REST, 备份]
     └── default/
         └── games/
             └── <cloudGameId>/
-                ├── meta.json                    # 云端游戏元数据（schemaVersion: 1）
-                ├── current/                     # 当前有效存档根目录（保留真实结构与 modifiedAt）
+                ├── meta.json                    # 云端游戏元数据（schemaVersion: 1，含可选 converterId）
+                ├── current/                     # 默认/Windows 当前有效存档根目录（保留真实结构与 modifiedAt）
                 ├── backups/
-                │   └── <backupId>/              # 云端历史备份轮次（含 backup.json 或 in-progress.json，及 files/）
+                │   └── <backupId>/              # 默认/Windows 云端历史备份轮次（含 backup.json 或 in-progress.json，及 files/）
+                ├── platforms/                   # 仅启用转换工具时使用的平台独立存储目录
+                │   └── switch/
+                │       ├── current/             # Switch 端当前有效存档根目录
+                │       └── backups/             # Switch 端历史备份轮次
                 ├── staging/
                 │   └── <txId>/                  # 上传事务暂存目录（tx.json 与暂存文件）
                 └── poster.<ext>                 # 可选游戏封面图片
 ```
 
 - `server.json`：`{ schemaVersion: 1, serverId, name, createdAt }`。首次启动自动生成稳定 `serverId`。
-- `meta.json`：`{ schemaVersion: 1, gameId, name, revision, createdAt, updatedAt, posterHash, posterExt }`。`revision` 为单调递增非负整数，初始为 `0`；每次上传事务提交或云端备份回滚成功后递增 `1`。
+- `meta.json`：`{ schemaVersion: 1, gameId, name, revision, createdAt, updatedAt, posterHash, posterExt, converterId }`。`revision` 为单调递增非负整数，初始为 `0`；每次上传事务提交或云端备份回滚成功后递增 `1`；`converterId` 为可选转换工具目录名（未启用时为 `null`）。
+- 存档转换工具目录（`CLOUD_CONVERTERS_DIR`，Docker 默认 `/savebridge`）：自动扫描一级普通子目录（含 `app.py` 或可选 `converter.json`），支持通过 `CLOUD_CONVERTERS_REPO_URL` 在线拉取扩展新游戏目录；转换输出会剥离 `conversion_report.json`，反向转换到 Windows 时保留原有非转换系统/全局文件。
 - `backups/<backupId>/`：沿用与客户端备份库一致的 `<backupId>/` 轮次格式（写入中写 `in-progress.json`，全部文件校验落盘后原子改名为 `backup.json`，文件存放在 `files/` 下）。
-- 服务端进程为每个 `(userId, cloudGameId)` 维护内存异步写锁，保证同一游戏的上传提交、备份轮换、云端回滚与游戏删除串行执行；不同游戏之间互不阻塞。
+- 服务端进程为每个 `(userId, cloudGameId)` 维护内存异步写锁，保证同一游戏的上传提交、备份轮换、跨平台转换、云端回滚与游戏删除串行执行；不同游戏之间互不阻塞。
 
 ## 4. REST 接口约定
 
@@ -93,9 +99,11 @@ tags: [云同步, 服务端, REST, 备份]
 | 方法与路径 | 是否鉴权 | 职责与核心输入输出 |
 | --- | --- | --- |
 | `GET /api/v1/health` | 否 | 返回服务端状态：`{ cloudProtocolVersion, serverId, serverName, limits, backupKeepCount }` |
-| `GET /api/v1/games` | 是 | 列出云端全部游戏摘要（`gameId`、`name`、`revision`、`updatedAt`、`fileCount`、`totalBytes`、`posterHash`） |
+| `GET /api/v1/converters` | 是 | 列出服务端自动发现的存档转换工具目录与仓库状态（`converters`、`repoUrl`、`gitCommit`、`canUpdate`） |
+| `POST /api/v1/converters/update` | 是 | 从配置的 Git 仓库克隆或 `git pull --ff-only` 更新存档转换工具并返回最新目录 |
+| `GET /api/v1/games` | 是 | 按 `X-Cloud-Platform` 列出云端全部游戏摘要（含可选 `converterId`） |
 | `POST /api/v1/games` | 是 | 创建云端游戏，请求 `{ name }`，返回新游戏元数据（`revision: 0`） |
-| `PATCH /api/v1/games/{gameId}` | 是 | 重命名云端游戏，请求 `{ name }` |
+| `PATCH /api/v1/games/{gameId}` | 是 | 重命名云端游戏或设置/关闭存档转换工具，请求 `{ name?, converterId? }` |
 | `DELETE /api/v1/games/{gameId}` | 是 | 删除云端游戏（含当前存档、备份、暂存和封面） |
 | `GET /api/v1/games/{gameId}/poster` | 是 | 获取游戏封面二进制流；无封面返回 `404`（`not-found`） |
 | `PUT /api/v1/games/{gameId}/poster` | 是 | 上传或替换游戏封面（原始图片字节 + `Content-Type`），服务端计算并保存 `posterHash` |
@@ -103,7 +111,7 @@ tags: [云同步, 服务端, REST, 备份]
 | `GET /api/v1/games/{gameId}/snapshot` | 是 | 扫描 `current/` 返回 `{ gameId, revision, observedAt, snapshot }`（`snapshot` 为标准 `SyncSnapshot`，已跳过 `.nomedia`） |
 | `POST /api/v1/games/{gameId}/transactions` | 是 | 发起上传事务，提交 `{ expectedRevision, shouldBackup, createDirectories, uploadFiles, deleteFiles, deleteDirectories }`；`revision` 不一致返回 `409`（`revision-conflict`）；返回 `{ transactionId, expectedRevision, expiresAt, requiredFileIndexes }` |
 | `PUT /api/v1/games/{gameId}/transactions/{txId}/files/{fileIndex}` | 是 | 以 `application/octet-stream` 流式上传差异文件；服务端校验实际字节数与 SHA-256，不匹配返回 `422`（`checksum-mismatch`） |
-| `POST /api/v1/games/{gameId}/transactions/{txId}/commit` | 是 | 取得游戏写锁后复核 `expectedRevision` 与待传文件；开启 `shouldBackup` 且 `current/` 非空时先创建并轮换云端备份；写入文件并还原 `modifiedAt`、创建空目录、删除指定条目；递增 `revision` 并清理暂存 |
+| `POST /api/v1/games/{gameId}/transactions/{txId}/commit` | 是 | 取得游戏写锁后复核 `expectedRevision` 与待传文件；开启 `shouldBackup` 且源平台目录非空时先创建并轮换云端备份；写入源平台并清理暂存、递增 `revision`；若游戏启用转换工具则自动转换并更新另一平台共存存档（返回可选 `conversion` 结果，转换失败不回滚已提交的源平台存档） |
 | `DELETE /api/v1/games/{gameId}/transactions/{txId}` | 是 | 取消并清理上传暂存事务 |
 | `GET /api/v1/games/{gameId}/files` | 是 | 按查询参数 `path` 与可选 `revision` 流式下载单个当前存档文件；响应头携带 `content-length`、`x-cloud-sha256`、`x-cloud-modified-at` 与 `x-cloud-revision` |
 | `GET /api/v1/games/{gameId}/backups` | 是 | 列出云端可用备份轮次与不完整轮次摘要 |

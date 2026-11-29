@@ -2,7 +2,7 @@
 doc_type: work-packages
 status: active
 id_prefix: WP
-id_high_water: 99
+id_high_water: 100
 updated: 2026-11-29
 tags: [工作包]
 ---
@@ -21,7 +21,7 @@ tags: [工作包]
 | ID | 工作包 | 内容与完成标准 | 依赖 | 状态 |
 | --- | --- | --- | --- | --- |
 | WP-097 | Android 端云同步与游戏库更新 | 游戏名称判重与目录修改时间排序已实现；Java 云客户端、Token 云同步页面和真机验证仍待完成 | `ADR-0008` | active |
-| WP-099 | 移除邮箱账号功能 | 删除邮箱注册、登录、验证码、密码重置、SMTP、账号流量配额和官方服务器入口；保留自托管 Token 云同步及现有云端存档；类型检查、ESLint、构建、Node 测试、平台版本同步检查和新公网实例复验已通过，完整 Android Checkstyle 受 JDK 缺失影响 | `ADR-0008` | in-review |
+| WP-100 | 云端存档跨平台转换与 SaveBridge 集成 | 共享契约、云服务端工具发现/更新/双向共存转换、桌面端工具配置与更新界面、Switch 端平台标识与只读状态展示已实现并通过本地类型检查、ESLint、Prettier、构建、共享包/转换器/Switch 单元测试；待部署至自托管服务器并完成端到端复验 | `ADR-0008`, `ADR-0009` | active |
 
 ## 2. 项目补充规则
 

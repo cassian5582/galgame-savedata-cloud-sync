@@ -1,4 +1,4 @@
-import { isCloudBackupRestoreRequest, isOpaqueId } from '@savedata-sync/shared'
+import { isCloudBackupRestoreRequest, isCloudConverterId, isOpaqueId } from '@savedata-sync/shared'
 import type { CloudSyncDirection } from '@savedata-sync/shared'
 import { CLOUD_CHANNELS } from '../bridge/cloud-bridge.ts'
 import type { ChannelRegistry } from './channel-registry.ts'
@@ -115,6 +115,22 @@ export function registerCloudIpc(
     })
   })
 
+  handle(CLOUD_CHANNELS.listConverters, (args) => {
+    const body = requireObject(args, ['serverConfigId'])
+    if (!isOpaqueId(body.serverConfigId)) {
+      throw new HttpOperationError('invalid-request', 'The cloud server reference is invalid.')
+    }
+    return engine.listConverters(body.serverConfigId)
+  })
+
+  handle(CLOUD_CHANNELS.updateConverters, (args) => {
+    const body = requireObject(args, ['serverConfigId'])
+    if (!isOpaqueId(body.serverConfigId)) {
+      throw new HttpOperationError('invalid-request', 'The cloud server reference is invalid.')
+    }
+    return engine.updateConverters(body.serverConfigId)
+  })
+
   handle(CLOUD_CHANNELS.listGames, (args) => {
     const body = requireObject(args, ['serverConfigId'])
     if (!isOpaqueId(body.serverConfigId)) {
@@ -141,6 +157,18 @@ export function registerCloudIpc(
       throw new HttpOperationError('invalid-request', 'Cloud game rename fields are invalid.')
     }
     return engine.renameRemoteGame(body.serverConfigId, body.cloudGameId, body.name)
+  })
+
+  handle(CLOUD_CHANNELS.setGameConverter, (args) => {
+    const body = requireObject(args, ['serverConfigId', 'cloudGameId', 'converterId'])
+    if (
+      !isOpaqueId(body.serverConfigId) ||
+      !isOpaqueId(body.cloudGameId) ||
+      (body.converterId !== null && !isCloudConverterId(body.converterId))
+    ) {
+      throw new HttpOperationError('invalid-request', 'Cloud game converter fields are invalid.')
+    }
+    return engine.setRemoteGameConverter(body.serverConfigId, body.cloudGameId, body.converterId)
   })
 
   handle(CLOUD_CHANNELS.deleteGame, async (args) => {

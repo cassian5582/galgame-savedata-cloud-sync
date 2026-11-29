@@ -19,6 +19,7 @@ import {
 import type {
   CloudBackupList,
   CloudBackupRestoreResult,
+  CloudConverterCatalog,
   CloudCreateTransactionRequest,
   CloudGameSummary,
   CloudSyncDirection,
@@ -241,6 +242,20 @@ export class DesktopCloudSyncEngine {
     return { health, gameCount: games.length }
   }
 
+  /** 获取云服务器可用的存档转换工具目录。 */
+  async listConverters(serverConfigId: string): Promise<CloudConverterCatalog> {
+    this.assertRunning()
+    const { server, token } = this.store.getCredentials(serverConfigId)
+    return this.client.listConverters(server.baseUrl, token)
+  }
+
+  /** 触发云服务器更新存档转换工具仓库并返回最新目录。 */
+  async updateConverters(serverConfigId: string): Promise<CloudConverterCatalog> {
+    this.assertRunning()
+    const { server, token } = this.store.getCredentials(serverConfigId)
+    return this.client.updateConverters(server.baseUrl, token)
+  }
+
   /** 列出云端服务器上的游戏摘要。 */
   async listRemoteGames(serverConfigId: string): Promise<readonly CloudGameSummary[]> {
     this.assertRunning()
@@ -264,6 +279,17 @@ export class DesktopCloudSyncEngine {
     this.assertRunning()
     const { server, token } = this.store.getCredentials(serverConfigId)
     return this.client.renameGame(server.baseUrl, token, cloudGameId, name)
+  }
+
+  /** 为云端游戏设置或取消存档转换工具。 */
+  async setRemoteGameConverter(
+    serverConfigId: string,
+    cloudGameId: string,
+    converterId: string | null,
+  ): Promise<CloudGameSummary> {
+    this.assertRunning()
+    const { server, token } = this.store.getCredentials(serverConfigId)
+    return this.client.updateGameConverter(server.baseUrl, token, cloudGameId, converterId)
   }
 
   /** 删除云端游戏及其历史备份和封面。 */
@@ -730,6 +756,7 @@ export class DesktopCloudSyncEngine {
         resultRevision: null,
         cloudBackupId: null,
         localBackupId: null,
+        conversion: null,
         error: null,
         cleanupError: null,
         updatedAt: Date.now(),
@@ -938,6 +965,7 @@ export class DesktopCloudSyncEngine {
         currentPath: null,
         resultRevision: commitResult.revision,
         cloudBackupId: commitResult.backupId,
+        conversion: commitResult.conversion ?? null,
       })
     } catch (error) {
       this.finishWithError(job, error)

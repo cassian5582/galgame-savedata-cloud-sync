@@ -448,3 +448,77 @@ test('错误访问令牌在连通性测试时返回 unauthorized', async (t) => 
   assert.equal(result.status, 'error')
   assert.equal(result.error.code, 'unauthorized')
 })
+
+test('桌面端可查询并设置云端游戏存档转换工具且接收转换结果', async (t) => {
+  const workRoot = await mkdtemp(join(tmpdir(), 'savedata-desktop-conv-'))
+  t.after(() => rm(workRoot, { recursive: true, force: true }))
+  const toolDir = join(workRoot, 'converters', 'SampleGame')
+  await mkdir(toolDir, { recursive: true })
+  await writeFile(
+    join(toolDir, 'app.py'),
+    [
+      'import argparse, json',
+      'from pathlib import Path',
+      'p = argparse.ArgumentParser()',
+      'sub = p.add_subparsers(dest="cmd", required=True)',
+      'sp = sub.add_parser("to-switch")',
+      'sp.add_argument("--source", required=True)',
+      'sp.add_argument("--output", required=True)',
+      'sp.add_argument("--base")',
+      'a = p.parse_args()',
+      'out = Path(a.output)',
+      'out.mkdir(parents=True, exist_ok=True)',
+      '(out / "savedata000").write_text("converted", "utf-8")',
+      '(out / "conversion_report.json").write_text(json.dumps({"converted_records": 1, "failed": []}), "utf-8")',
+    ].join('\n'),
+    'utf8',
+  )
+
+  const env = await setupCloudEnv(t, { convertersDir: join(workRoot, 'converters') })
+  const nodeA = await env.createNode('node-a')
+  const serverA = unwrap(
+    await nodeA.router.invoke(CLOUD_CHANNELS.addServer, [
+      { name: 'Conv Server', baseUrl: env.baseUrl, token: API_TOKEN },
+    ]),
+  )
+
+  const catalog = unwrap(
+    await nodeA.router.invoke(CLOUD_CHANNELS.listConverters, [{ serverConfigId: serverA.id }]),
+  )
+  assert.deepEqual(
+    catalog.converters.map((item) => item.id),
+    ['SampleGame'],
+  )
+
+  const created = unwrap(
+    await nodeA.router.invoke(CLOUD_CHANNELS.createGame, [
+      { serverConfigId: serverA.id, name: 'SampleGame' },
+    ]),
+  )
+  const updated = unwrap(
+    await nodeA.router.invoke(CLOUD_CHANNELS.setGameConverter, [
+      { serverConfigId: serverA.id, cloudGameId: created.gameId, converterId: 'SampleGame' },
+    ]),
+  )
+  assert.equal(updated.converterId, 'SampleGame')
+
+  await writeFile(join(nodeA.savesDir, 'slot01.sud'), 'win-save', 'utf8')
+  const preview = unwrap(
+    await nodeA.router.invoke(CLOUD_CHANNELS.prepareSync, [
+      {
+        localGameId: nodeA.localGameId,
+        serverConfigId: serverA.id,
+        cloudGameId: created.gameId,
+        direction: 'local-to-cloud',
+      },
+    ]),
+  )
+  const job = unwrap(
+    await nodeA.router.invoke(CLOUD_CHANNELS.executeSync, [{ previewId: preview.previewId }]),
+  )
+  const finished = await nodeA.engine.waitJob(job.jobId)
+  assert.equal(finished.status, 'succeeded')
+  assert.equal(finished.conversion?.converterId, 'SampleGame')
+  assert.equal(finished.conversion?.targetPlatform, 'switch')
+  assert.equal(finished.conversion?.status, 'succeeded')
+})

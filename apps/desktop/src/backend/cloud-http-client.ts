@@ -15,6 +15,7 @@ import {
   encodeCloudRelativePath,
   isCloudBackupList,
   isCloudBackupRestoreResult,
+  isCloudConverterCatalog,
   isCloudGameSnapshot,
   isCloudGameSummary,
   isCloudHealthInfo,
@@ -31,6 +32,7 @@ import type {
   CloudBackupList,
   CloudBackupRestoreRequest,
   CloudBackupRestoreResult,
+  CloudConverterCatalog,
   CloudCreateTransactionRequest,
   CloudGameSnapshot,
   CloudGameSummary,
@@ -42,6 +44,7 @@ import type {
 import { HttpOperationError } from './http-errors.ts'
 
 const JSON_REQUEST_TIMEOUT_MS = 30_000
+const CONVERSION_REQUEST_TIMEOUT_MS = 180_000
 const HEADER_TIMESTAMP_MAX_ABS = 8.64e15
 
 /** 封面下载结果。 */
@@ -268,6 +271,7 @@ export class CloudHttpClient {
       readonly rawBody?: Buffer | undefined
       readonly contentType?: string | undefined
       readonly signal?: AbortSignal | undefined
+      readonly timeoutMs?: number | undefined
     } = {},
   ): Promise<T> {
     const url = buildRequestUrl(baseUrl, routePath)
@@ -282,6 +286,7 @@ export class CloudHttpClient {
     }
     if (options.token !== undefined) {
       headers[CLOUD_HEADERS.authorization] = `Bearer ${options.token}`
+      headers[CLOUD_HEADERS.platform] = 'windows'
     }
     if (payload !== null) {
       headers['content-type'] = options.contentType ?? 'application/json; charset=utf-8'
@@ -297,7 +302,12 @@ export class CloudHttpClient {
         reject(mapNetworkError(options.signal.reason, options.signal))
         return
       }
-      const req = openHttpRequest(url, method, headers, JSON_REQUEST_TIMEOUT_MS)
+      const req = openHttpRequest(
+        url,
+        method,
+        headers,
+        options.timeoutMs ?? JSON_REQUEST_TIMEOUT_MS,
+      )
       const onAbort = (): void => {
         req.destroy(mapNetworkError(options.signal?.reason, options.signal))
       }
@@ -379,6 +389,31 @@ export class CloudHttpClient {
     return this.sendJson('GET', baseUrl, CLOUD_ROUTES.health, isCloudHealthInfo, { signal })
   }
 
+  /** 获取云服务器已发现的存档转换工具目录。 */
+  listConverters(
+    baseUrl: string,
+    token: string,
+    signal?: AbortSignal,
+  ): Promise<CloudConverterCatalog> {
+    return this.sendJson('GET', baseUrl, CLOUD_ROUTES.converters, isCloudConverterCatalog, {
+      token,
+      signal,
+    })
+  }
+
+  /** 触发云服务器从配置仓库更新存档转换工具并返回最新目录。 */
+  updateConverters(
+    baseUrl: string,
+    token: string,
+    signal?: AbortSignal,
+  ): Promise<CloudConverterCatalog> {
+    return this.sendJson('POST', baseUrl, CLOUD_ROUTES.convertersUpdate, isCloudConverterCatalog, {
+      token,
+      signal,
+      timeoutMs: CONVERSION_REQUEST_TIMEOUT_MS,
+    })
+  }
+
   /** 列出云端游戏列表。 */
   listGames(
     baseUrl: string,
@@ -425,6 +460,26 @@ export class CloudHttpClient {
     )
   }
 
+  /** 更新云端游戏绑定的存档转换工具；传 null 表示不启用。 */
+  updateGameConverter(
+    baseUrl: string,
+    token: string,
+    gameId: string,
+    converterId: string | null,
+    signal?: AbortSignal,
+  ): Promise<CloudGameSummary> {
+    if (!isOpaqueId(gameId)) {
+      throw new HttpOperationError('invalid-request', 'The cloud game reference is invalid.')
+    }
+    return this.sendJson(
+      'PATCH',
+      baseUrl,
+      formatRoute(CLOUD_ROUTES.game, { gameId }),
+      isCloudGameSummary,
+      { token, body: { converterId }, signal, timeoutMs: CONVERSION_REQUEST_TIMEOUT_MS },
+    )
+  }
+
   /** 删除云端游戏及其存档、备份和封面。 */
   async deleteGame(
     baseUrl: string,
@@ -466,7 +521,10 @@ export class CloudHttpClient {
       const req = openHttpRequest(
         url,
         'GET',
-        { [CLOUD_HEADERS.authorization]: `Bearer ${token}` },
+        {
+          [CLOUD_HEADERS.authorization]: `Bearer ${token}`,
+          [CLOUD_HEADERS.platform]: 'windows',
+        },
         JSON_REQUEST_TIMEOUT_MS,
       )
       const onAbort = (): void => {
@@ -643,6 +701,7 @@ export class CloudHttpClient {
         'PUT',
         {
           [CLOUD_HEADERS.authorization]: `Bearer ${token}`,
+          [CLOUD_HEADERS.platform]: 'windows',
           'content-type': 'application/octet-stream',
           'content-length': sizeBytes,
           accept: 'application/json',
@@ -761,7 +820,7 @@ export class CloudHttpClient {
       baseUrl,
       formatRoute(CLOUD_ROUTES.transactionCommit, { gameId, txId }),
       isCloudTransactionCommitResult,
-      { token, signal },
+      { token, signal, timeoutMs: CONVERSION_REQUEST_TIMEOUT_MS },
     )
   }
 
@@ -895,7 +954,7 @@ export class CloudHttpClient {
       baseUrl,
       formatRoute(CLOUD_ROUTES.backupRestore, { gameId, backupId }),
       isCloudBackupRestoreResult,
-      { token, body, signal },
+      { token, body, signal, timeoutMs: CONVERSION_REQUEST_TIMEOUT_MS },
     )
   }
 
@@ -940,7 +999,10 @@ export class CloudHttpClient {
       const req = openHttpRequest(
         url,
         'GET',
-        { [CLOUD_HEADERS.authorization]: `Bearer ${token}` },
+        {
+          [CLOUD_HEADERS.authorization]: `Bearer ${token}`,
+          [CLOUD_HEADERS.platform]: 'windows',
+        },
         SYNC_LIMITS.scanTimeoutMs,
       )
       let isSettled = false
