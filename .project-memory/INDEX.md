@@ -17,7 +17,7 @@ tags: [索引]
 
 | 工作 | 状态 | 相关记忆文档 | 相关代码或配置 | 已完成 | 下一步 |
 | --- | --- | --- | --- | --- | --- |
-| GitHub Actions 检查与发布故障修复 | in-review | `development/work-packages.md`、`standards/testing.md` | `.github/workflows/`、`apps/mobile/android/app/src/` | 已修复 Switch 无效 Action SHA、macOS Rust 目标参数及 Android 10 条 Checkstyle 违规；同版 Checkstyle 14.3.0、TypeScript、ESLint、修改文件格式与文本检查通过；Linux 发布任务通过 | 待 CI 复验；Android 正式发布仍需四项签名 Secrets，完整 Gradle 与 APK 验证依赖 Android SDK |
+| GitHub Actions 检查与发布故障修复 | in-review | `development/work-packages.md`、`standards/testing.md` | `.github/workflows/`、`apps/switch/Makefile`、`apps/mobile/android/app/src/` | Windows、Linux、macOS 普通 CI 全部通过，macOS 与 Linux 发布打包通过；Switch 宿主测试通过，交叉链接因 pkg-config 选错包装器失败，已修复配置并通过 Makefile 夹具、格式与文本检查 | 待 CI 复验 Switch 交叉链接；Android 正式发布仍需四项签名 Secrets |
 | 云端存档跨平台转换与 SaveBridge 集成 | in-review | `architecture/cloud-sync.md`、`architecture/switch.md`、`development/work-packages.md` | `apps/shared/src/cloud/`、`apps/cloud-server/`、`apps/desktop/`、`apps/switch/` | 已完成各端实现并部署到自托管服务器，实测通过 HTTPS 健康检查、SaveBridge 在线拉取更新与原有游戏保留验证 | 待维护者实测双平台上传下载并确认验收 |
 | Android 端云同步与游戏库更新 | in-review | `architecture/android.md`、`architecture/cloud-sync.md`、`development/work-packages.md` | `apps/mobile/android/`、`apps/mobile/src/` | 已实现游戏名称规范化判重与目录修改时间排序、Java 原生 `CloudSync` 插件（`CloudStore` / `CloudHttpClient` / `CloudSyncRuntime`）、移动端云同步桥接与主页面/抽屉界面，通过 TypeScript 检查、ESLint、Prettier、移动端 Vite 构建及纯 JDK 编译自检 | 待 CI 完成 Android Checkstyle、Gradle 单元测试与 APK 构建，并在 Android 真机实测验收 |
 

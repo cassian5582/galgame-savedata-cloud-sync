@@ -49,6 +49,7 @@ jobs:
       - name: Install Switch portlibs
         run: |
           dkp-pacman -Syu --noconfirm \
+            switch-pkg-config \
             switch-sdl2 \
             switch-sdl2_ttf \
             switch-curl \

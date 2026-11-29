@@ -14,9 +14,15 @@ APP_TITLE	:= Galgame Cloud Sync
 APP_AUTHOR	:= galgame-savedata-cloud-sync
 APP_VERSION	:= 1.0.0
 
-PKG_CONFIG	:= $(TOOL_PREFIX)pkg-config
-PORTLIBS_CFLAGS	:= $(shell $(PKG_CONFIG) --cflags SDL2_ttf sdl2 libcurl)
-PORTLIBS_LIBS	:= $(shell $(PKG_CONFIG) --libs SDL2_ttf sdl2 libcurl)
+# Switch 包装器固定 portlibs 元数据目录，并包含静态库的传递依赖。
+PKG_CONFIG	:= $(DEVKITPRO)/portlibs/switch/bin/aarch64-none-elf-pkg-config
+PORTLIBS_PACKAGES := SDL2_ttf sdl2 libcurl
+PORTLIBS_READY	:= $(shell "$(PKG_CONFIG)" --exists $(PORTLIBS_PACKAGES) && echo yes)
+ifneq ($(PORTLIBS_READY),yes)
+$(error "Switch portlibs metadata is unavailable; install switch-pkg-config, switch-sdl2_ttf, switch-sdl2 and switch-curl")
+endif
+PORTLIBS_CFLAGS	:= $(shell "$(PKG_CONFIG)" --cflags $(PORTLIBS_PACKAGES))
+PORTLIBS_LIBS	:= $(shell "$(PKG_CONFIG)" --libs $(PORTLIBS_PACKAGES))
 
 ARCH		:= -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIC -ftls-model=local-exec
 CFLAGS		:= -g -Wall -Wextra -O2 -ffunction-sections $(ARCH) $(DEFINES)
