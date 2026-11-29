@@ -2,7 +2,7 @@
 
 本文档按实际安装顺序记录在 Debian 13（及 Debian / Ubuntu 系 Linux）云服务器上部署自托管云同步服务端的完整流程：通过 Docker Compose 运行服务端容器，使用 Nginx 在 `8443` 端口提供 HTTPS 反向代理，并通过 `acme.sh` 与 Let's Encrypt `shortlived` 配置自动签发及续期公网 IP 证书（无需域名与备案）。
 
-应用基础说明见 [README](README.md)，本轮云同步功能与参数总览见 [自托管云同步更新与部署说明](README.cloud-sync.md)。
+应用使用说明见 [README](../README.md)，部署脚本参数、环境变量与客户端接入方法见[自托管云同步部署与接入](cloud-sync.md)。
 
 ## 目录
 

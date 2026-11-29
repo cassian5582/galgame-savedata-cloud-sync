@@ -2,6 +2,8 @@
 
 本文档面向参与本项目开发、构建与发布的开发者。应用使用说明见[根目录 README](../README.md)，架构设计、接口约定与当前状态见[项目记忆](../.project-memory/INDEX.md)。
 
+自托管服务端的安装、配置与客户端接入见[云同步部署指南](cloud-sync.md)，公网 IP 证书与 Nginx 配置见[Debian HTTPS 部署指南](cloud-server-deploy.md)。
+
 ## 目录
 
 - [快速开始](#快速开始)
@@ -44,6 +46,8 @@
 ## 快速开始
 
 ```bash
+git clone https://github.com/cassian5582/galgame-savedata-cloud-sync.git
+cd galgame-savedata-cloud-sync
 pnpm install
 pnpm doctor
 pnpm dev:desktop
@@ -141,12 +145,15 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profil
 | 路径 | 内容 |
 | --- | --- |
 | `apps/shared` | 两端共用的通信协议、数据模型、校验规则与纯展示组件 |
-| `apps/desktop` | 桌面端（Windows、Linux）：Tauri 宿主（`src-tauri`）、Node 后端 sidecar 与 React 界面 |
+| `apps/desktop` | 桌面端（Windows、Linux、macOS）：Tauri 宿主（`src-tauri`）、Node 后端 sidecar 与 React 界面 |
 | `apps/mobile` | 移动端：React 前端页面及 `android/` 下的 Capacitor 原生工程 |
 | `apps/cloud-server` | 自托管云同步服务端：基于 REST v1 的存档快照、事务上传与云端备份轮换服务 |
 | `apps/switch` | Switch 大气层原生客户端：C++17 核心引擎、`libnx` + `libcurl` 平台层与 SDL2 手柄界面 |
 | `scripts` | 检查、构建、版本号计算与安全审计脚本；`scripts/device` 为真机调试工具 |
+| `docs` | 开发与发布指南、云同步部署与接入指南、公网 HTTPS 配置 |
 | `.project-memory` | 需求、架构、接口约定、决策、计划与测试记录 |
+
+`.project-memory/` 与 `AGENTS.md` 随源码维护，供开发协作使用。桌面端、Android 安装包与云服务端 Docker 镜像按应用文件打包，维护资料保留在源码仓库中。
 
 ## 桌面端打包
 

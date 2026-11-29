@@ -4,26 +4,35 @@
 
 # Galgame SaveData Sync
 
-LAN save data sync tool for Windows, Linux, and Android
+LAN and self-hosted cloud save sync for Windows, Linux, macOS, and Android, with a Switch Atmosphère cloud client
 
-[![Release](https://img.shields.io/github/v/release/Lambholl/galgame-savedata-sync?style=flat-square&label=release)](https://github.com/Lambholl/galgame-savedata-sync/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/Lambholl/galgame-savedata-sync/total?style=flat-square&logo=github)](https://github.com/Lambholl/galgame-savedata-sync/releases)
-[![License](https://img.shields.io/github/license/Lambholl/galgame-savedata-sync?style=flat-square)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/cassian5582/galgame-savedata-cloud-sync?style=flat-square&label=release)](https://github.com/cassian5582/galgame-savedata-cloud-sync/releases)
+[![Downloads](https://img.shields.io/github/downloads/cassian5582/galgame-savedata-cloud-sync/total?style=flat-square&logo=github)](https://github.com/cassian5582/galgame-savedata-cloud-sync/releases)
+[![License](https://img.shields.io/github/license/cassian5582/galgame-savedata-cloud-sync?style=flat-square)](LICENSE)
 
-[中文](README.md) · English
+[中文](README.md) · English · [日本語](README.ja.md)
 
-[Download](#download) · [Quick Start](#quick-start) · [Notes](#notes) · [FAQ](#faq) · [Development](docs/development.md)
+[Features](#features) · [Download](#download) · [Quick Start](#quick-start) · [Notes](#notes) · [FAQ](#faq) · [Origin & Acknowledgements](#origin--acknowledgements) · [Development](docs/development.md)
 
-<img src="assets/screenshots/games.webp" alt="Games page on desktop and mobile" width="900">
+<img src="assets/screenshots/desktop-games.png" alt="macOS desktop game library with a quick-launch button" width="900">
 
 </div>
 
+This project builds on Galgame SaveData Sync by Lambholl, extending its LAN sync features with self-hosted cloud sync, SaveBridge conversion, and a Switch client. Thank you to the original author for making the project open source. [Upstream project](https://github.com/Lambholl/galgame-savedata-sync)
+
 ## Features
 
-- **Automatic device discovery**: Discovers other devices running the local service on the same LAN, and reconnects automatically if DHCP assigns a new IP address.
-- **Game library management**: Manages games and their save folders, with online poster search and game import from a linked device.
-- **Backup & restore**: Backs up and restores save folders with one click, or backs up target files automatically before writing.
-- **Automatic `.nomedia` creation**: Adds `.nomedia` to save folders on Android so save preview images stay out of the system gallery.
+### Game Library and Quick Launch
+
+Manage games and save folders, search for posters, import games from a peer, and configure desktop game shortcuts. The game menu brings together settings, backup and restore, transfer details, and cloud sync. Android can add `.nomedia` automatically to keep save preview images out of the system gallery.
+
+<p align="center">
+  <img src="assets/screenshots/desktop-game-actions.png" alt="Desktop game actions with launch, settings, backup and restore, and cloud sync controls" width="900">
+</p>
+
+### LAN Sync and Backups
+
+Discover devices running the local service on the same LAN, connect by QR code or address, and reconnect after address changes. Preview file differences, choose the transfer direction, and decide whether to keep extra target files. Backups can be created manually or before writing, then restored to the device.
 
 <p align="center">
   <img src="assets/screenshots/devices.webp" alt="Devices page on desktop and mobile" width="900">
@@ -31,15 +40,27 @@ LAN save data sync tool for Windows, Linux, and Android
   <img src="assets/screenshots/transfer.webp" alt="Transfer saves, Transfer details, and Backup & restore pages on mobile" width="900">
 </p>
 
+### Self-hosted Cloud Sync and Save Conversion
+
+Upload and download saves through a self-hosted cloud server, preview differences, and choose the direction manually. Restore historical cloud backups to a device or roll back the cloud copy.
+
+Games with a matching converter can convert between Windows and Switch save formats, with tool selection and online updates. [SaveBridge](https://github.com/cassian5582/SaveBridge)
+
+<p align="center">
+  <img src="assets/screenshots/desktop-cloud-sync.png" alt="Desktop cloud sync page showing a server, cloud games, and a save converter" width="900">
+</p>
+
 ## Download
 
-Download the package for your system from [GitHub Releases](https://github.com/Lambholl/galgame-savedata-sync/releases/latest).
+Download packages from this repository's Releases page. Available builds and installation requirements are listed in each release. [GitHub Releases](https://github.com/cassian5582/galgame-savedata-cloud-sync/releases)
 
 | Platform | Requirements | Download |
 | --- | --- | --- |
-| Windows | Windows 10 or later, x64 | [![Setup x64](https://img.shields.io/badge/Setup-x64-2d7d9a.svg?style=flat-square&logo=windows)](https://github.com/Lambholl/galgame-savedata-sync/releases/latest)<br>[![Portable x64](https://img.shields.io/badge/Portable-x64-67b7d1.svg?style=flat-square&logo=windows)](https://github.com/Lambholl/galgame-savedata-sync/releases/latest) |
-| Linux | Ubuntu 22.04, Debian 12 or later, x64 | [![AppImage x64](https://img.shields.io/badge/AppImage-x64-f84e29.svg?style=flat-square&logo=linux)](https://github.com/Lambholl/galgame-savedata-sync/releases/latest)<br>[![DebPackage x64](https://img.shields.io/badge/DebPackage-x64-FF9966.svg?style=flat-square&logo=debian)](https://github.com/Lambholl/galgame-savedata-sync/releases/latest) |
-| Android | Android 11 or later | [![APK Universal](https://img.shields.io/badge/APK-Universal-168039.svg?style=flat-square&logo=android)](https://github.com/Lambholl/galgame-savedata-sync/releases/latest) |
+| Windows | Windows 10 or later, x64 | [Installer `.exe` / portable `.zip`](https://github.com/cassian5582/galgame-savedata-cloud-sync/releases) |
+| Linux | Ubuntu 22.04, Debian 12 or later, x64 | [AppImage / deb](https://github.com/cassian5582/galgame-savedata-cloud-sync/releases) |
+| macOS | macOS 11 or later, Apple Silicon / Intel | [arm64 / x64 `.dmg`](https://github.com/cassian5582/galgame-savedata-cloud-sync/releases) |
+| Android | Android 11 or later | [Universal APK](https://github.com/cassian5582/galgame-savedata-cloud-sync/releases) |
+| Nintendo Switch | Atmosphère and a self-hosted cloud server | [Switch build workflow `.nro` artifact](https://github.com/cassian5582/galgame-savedata-cloud-sync/actions/workflows/switch-build.yml) |
 
 ### Windows Notes
 
@@ -56,20 +77,26 @@ Download the package for your system from [GitHub Releases](https://github.com/L
 
 **deb package**: Install with `sudo apt install ./SavedataSync-<version>-linux-amd64.deb`, which installs the required system dependencies automatically.
 
+### macOS Notes
+
+Choose `macos-arm64.dmg` for Apple Silicon or `macos-x64.dmg` for Intel. Open the disk image and drag the `.app` into Applications. Packages are unsigned and unnotarized, so macOS may display an unidentified-developer warning.
+
 ### Nintendo Switch (Atmosphère) Notes
 
-The Switch client syncs saves with desktop devices through the self-hosted cloud server. Download `galgame-cloud-sync.nro` from the `switch-build` GitHub Actions artifact or compile it locally with `devkitpro/devkita64`:
+The Switch client syncs saves with other clients through the self-hosted cloud server. Download the `.nro` from this repository's Switch build workflow artifact or follow the development guide to build it locally. Validation on real Atmosphère hardware is pending.
 
 - **Binary and CA certificates**: Place `galgame-cloud-sync.nro` and a Mozilla `cacert.pem` bundle inside `sdmc:/switch/galgame-cloud-sync/`.
 - **Server and title aliases**: Create `sdmc:/config/galgame-cloud-sync/config.json` with `serverName`, `baseUrl` (for example `https://<SERVER_IP>:8443`), and `token` (`<CLOUD_API_TOKEN>`). Use `titleAliases` (`"<16-char Title ID>": "<Cloud Game Name>"`) when the Switch title differs from the desktop game name.
 - **Launch & optional Forwarder `.nsp`**: Launch from the Homebrew Menu in Atmosphère (Album or title-override). If you want a Home Menu shortcut icon, wrap a local Forwarder `.nsp` pointing to `sdmc:/switch/galgame-cloud-sync/galgame-cloud-sync.nro` using your own console keys (no proprietary keys are stored in this repository or CI).
-- **Controls & safety backups**: Press `A` to inspect, `Y` to refresh, `R` for logs/backups, `X` to upload, `Y` on details to download, `L` to toggle deleting extra files, and `+` to exit. Before modifying `save:/`, a protective backup is saved under `sdmc:/config/galgame-cloud-sync/backups/<titleId>/<timestamp>/`.
+- On the game list, press `A` for details, `L` to switch accounts, `Y` to refresh, `R` for logs, and `+` to exit.
+- On the details page, press `X` to upload, `Y` to download and overwrite saves, `L` to toggle deleting extra files, `-` to toggle upload backups, `ZL` to select a converter, `ZR` for a manual SD card backup, and `R` to browse backups.
+- A protective backup is saved under `sdmc:/config/galgame-cloud-sync/backups/<titleId>/<timestamp>/` before downloads or restores. Set `localBackupKeepCount` in `config.json` to keep between 1 and 4096 backups, with a default of 10.
 
 ### Portable Mode
 
-**Disabled by default**: Both the Windows portable build and the Linux AppImage share the system user data directory with the installed builds by default and do not store data in the program directory.
+The Windows portable build, Linux AppImage, and macOS `.app` use the system user data directory by default.
 
-**How to enable**: Create a `portable_data` folder next to `SavedataSync.exe` or the `.AppImage` file before launching to store all data inside it (not supported by the Windows installer or Linux deb package).
+Create a `portable_data` folder next to `SavedataSync.exe`, the `.AppImage`, or the `.app` before launching to store data in that folder.
 
 **Data migration**: Enabling portable mode does not move existing data; add your games and devices again.
 
@@ -85,13 +112,24 @@ Starting from `1.0.0`, upgrading keeps your game settings, device links, and bac
 
 ## Quick Start
 
-1. **Connect devices**: Connect both devices to the same Wi-Fi network (or use a mobile hotspot from one device). Start the local service on one device, then connect from the other using nearby discovery, QR code scan, or manual address entry. Each device connects to one peer at a time.
-2. **Add and link games**: Add the game and choose its save folder on both devices, then link the matching game on the other device in **Game settings**.
-3. **Preview and transfer**: Quit the game before starting a transfer, check the transfer direction and diff list, and start. Extra files in the target folder are kept by default; switch to delete on the preview screen if you want the target folder to match the source.
+### LAN Sync
+
+1. Connect both devices to the same Wi-Fi network or use a mobile hotspot from one device. Start the local service on one device, then connect from the other using nearby discovery, QR code scan, or manual address entry. Each device connects to one peer at a time.
+2. Add the game and choose its save folder on both devices, then link the matching game on the other device in **Game settings**.
+3. Quit the game and start a transfer. Review the direction, file differences, extra target files, and backup options in the preview, then begin.
+
+### Self-hosted Cloud Sync
+
+1. Deploy the cloud server and obtain its HTTPS address and access token. Follow the [cloud deployment guide](docs/cloud-sync.md) (in Chinese).
+2. Add the server on the desktop or Android **Cloud sync** page, enter its address and token, test the connection, and save. Configure the Switch client using the file described above.
+3. Link a local game to its cloud game or create one on the server. Select a matching SaveBridge tool when converting between Windows and Switch saves.
+4. Quit the game, choose upload or download, and review the file differences, extra target files, and backup options in the sync preview, then begin.
 
 ## Notes
 
-**Backup before writing is off by default**: To keep overwritten files, turn on **Back up before writing** on the **Transfer plan** screen, or create a manual backup under **Backup & restore**. Up to 10 backups are kept per game by default. Restoring a backup automatically backs up the current save folder first.
+LAN transfers keep extra files in the target folder by default. Switch to delete on the transfer preview screen to make the target match the source.
+
+LAN transfers have backup before writing turned off by default. Enable it on the transfer plan screen or create a manual backup under **Backup & restore**. Up to 10 backups are kept per game by default, and restoring a backup first backs up the current save folder. Cloud sync follows the backup options shown in its preview.
 
 **Android direct file access**: By default, Android accesses folders through system folder authorization, which cannot preserve file modified dates on write and causes written files to still appear as different in the next comparison. Turn on **Direct file access** in Settings and grant **All files access** to speed up large save transfers and preserve modified dates.
 
@@ -109,6 +147,7 @@ Default backup locations can be changed in **Settings**.
 | --- | --- | --- |
 | Windows<br>(installer & portable default) | UI settings: `%APPDATA%\galgame-savedata-sync`<br>Games & devices: `%LOCALAPPDATA%\galgame-savedata-sync\data`<br>Default backups: `%LOCALAPPDATA%\galgame-savedata-sync\backups` | Keeps data and backups |
 | Linux<br>(deb & AppImage default) | UI settings: `~/.config/galgame-savedata-sync`<br>Games & devices: `~/.local/share/galgame-savedata-sync/data`<br>Default backups: `~/.local/share/galgame-savedata-sync/backups` | Keeps data and backups |
+| macOS | UI settings: `~/Library/Application Support/galgame-savedata-sync/config`<br>Games & devices: `~/Library/Application Support/galgame-savedata-sync/data`<br>Default backups: `~/Library/Application Support/galgame-savedata-sync/backups` | Keeps data and backups |
 | Portable mode<br>(with `portable_data`) | UI settings: `portable_data/config`<br>Games & devices: `portable_data/data`<br>Default backups: `portable_data/backups` | Kept (inside `portable_data`) |
 | Android | UI settings & data: App private directory<br>Default backups: `Android/data/io.github.galgame.savedatasync/files/backups/` | **Deletes all settings and backups** |
 
@@ -131,17 +170,11 @@ If the folder was moved, renamed, or had its system permission revoked, choose t
 
 ## Build from Source
 
-Requires Node.js 22.13+ and pnpm 10.34.8. Building the desktop app also requires Rust (MSVC toolchain on Windows; WebKitGTK and related development packages on Linux). Building the Android app requires JDK 21 and the Android SDK. See the [Development Guide](docs/development.md) (in Chinese) for full environment setup, signing, and release instructions.
+See the [Development Guide](docs/development.md) (in Chinese) for environment setup, source builds, signing, and releases.
 
-```bash
-git clone https://github.com/Lambholl/galgame-savedata-sync.git
-cd galgame-savedata-sync
-pnpm install
-pnpm doctor                     # Check local toolchain
-pnpm dev:desktop                # Run desktop app in development mode
-pnpm desktop:package            # Package desktop app (Windows installer & portable zip; Linux AppImage & deb)
-pnpm android:build              # Build Android debug APK
-```
+## Origin & Acknowledgements
+
+Thank you to Lambholl for open-sourcing Galgame SaveData Sync and providing the foundation for LAN save sync, game library management, and backups. This repository continues development on that foundation. Its documentation covers self-hosted cloud sync, macOS support, and the Switch client. [Lambholl](https://github.com/Lambholl) · [Upstream repository](https://github.com/Lambholl/galgame-savedata-sync)
 
 ## License
 
