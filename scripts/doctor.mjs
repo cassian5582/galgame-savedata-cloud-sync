@@ -119,6 +119,21 @@ if (isWindows) {
       ? webKit.output.split('\n').join(', ')
       : 'Install pkg-config, build-essential and libwebkit2gtk-4.1-dev; see docs/development.md',
   )
+} else if (process.platform === 'darwin') {
+  const rustHost = getVersion('rustc', ['-vV']).output.match(/^host:\s*(\S+)/m)?.[1]
+  addCheck(
+    'Rust macOS toolchain',
+    rustHost?.endsWith('-apple-darwin') ? 'ok' : 'fail',
+    rustHost ?? 'rustc could not run; install the stable macOS toolchain with rustup',
+  )
+  const xcodeTools = getVersion('xcode-select', ['-p'])
+  addCheck(
+    'Xcode Command Line Tools',
+    xcodeTools.ok ? 'ok' : 'fail',
+    xcodeTools.ok
+      ? xcodeTools.output
+      : 'Install Xcode Command Line Tools with "xcode-select --install"',
+  )
 }
 
 if (!isDesktopOnly) {

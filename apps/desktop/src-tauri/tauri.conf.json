@@ -20,8 +20,12 @@
   "bundle": {
     "active": false,
     "targets": ["nsis"],
-    "icon": ["../resources/app-icon.ico", "../resources/app-icon.png"],
-    "shortDescription": "LAN savedata sync between Windows, Linux and Android",
+    "icon": [
+      "../resources/app-icon.ico",
+      "../resources/app-icon.png",
+      "../resources/app-icon.icns"
+    ],
+    "shortDescription": "LAN and cloud savedata sync for Windows, Linux, macOS and Android",
     "longDescription": "Copies game save data between computers and Android devices on the same local network.",
     "windows": {
       "nsis": {

@@ -44,7 +44,7 @@ tags: [功能清单, 开发进度, 云同步]
 
 ## 3. 桌面端云同步
 
-桌面端支持 Windows 和 Linux，共用 `apps/desktop/` 的后端、桥接和界面代码。
+桌面端支持 Windows、Linux 和 macOS（`arm64` / `x64`），共用 `apps/desktop/` 的后端、桥接和界面代码；macOS 端具备本机 IP 识别、平级存储目录、`.app` 便携模式与完整 `.dmg` 打包支持。
 
 - 云服务器配置和访问令牌分开保存，渲染层只能读取不含令牌原文的服务器视图。
 - 云同步支持本机上传到云端、云端下载到本机、差异预览、进度查询、取消和结果保留。
@@ -78,28 +78,28 @@ Switch 支持自托管 Token 配置；真实大气层设备验收仍待完成。
 
 ## 6. 验证结果
 
-截至 2026-11-29，类型检查、ESLint、构建和 Node 测试已通过：共享包 40 项、云服务端 6 项、桌面端 53 项测试通过。Android 与共享包的协议、能力和共用格式版本测试通过；Switch C++ 与 TypeScript 云同步互通夹具测试通过。
+截至 2026-11-29，5 份 TypeScript 配置类型检查、ESLint、Prettier、依赖说明与文本检查、`cargo fmt --check`、`cargo clippy`、云服务端与桌面端构建、macOS `arm64` `.app`/`.dmg` 打包及便携模式启动，以及共享包 41 项测试、云服务端转换器与存储集成测试、桌面端 71 项非回环合并测试、Switch 宿主机 4 组 C++17 测试、`deploy.sh --dry-run` 均已通过；受本机检查环境回环端口限制，依赖本地监听端口的云服务端和桌面端 HTTP 联调测试未在本地执行，云服务端已在自托管服务器线上环境实测验证。
 
-完整 `pnpm lint` 在 ESLint 完成后因当前环境缺少 JDK 停在 Android Checkstyle，Android 原生单元测试和 APK 构建未运行。
+完整 `pnpm lint` 在 ESLint 完成后因当前环境缺少 JDK 停在 Android Checkstyle，Android 原生单元测试、APK 构建与 macOS `x64` 交叉打包未在本地运行。
 
 版本同步结果：
 
 | 范围 | 结果 |
 | --- | --- |
 | 应用版本 | 桌面端界面、移动端界面和 Android 构建都读取 `scripts/app-version.mjs`；当前仓库没有 release tag，计算结果为 `0.0.0+unknown` |
-| 局域网协议 | 共享包 `PROTOCOL_VERSION=5`，Android `TransferSchema.PROTOCOL_VERSION=5` |
+| 局域网协议 | 共享包 `PROTOCOL_VERSION=6`，Android `TransferSchema.PROTOCOL_VERSION=6` |
 | 云同步协议 | 共享包和服务端 `CLOUD_PROTOCOL_VERSION=1`，Switch `kCloudProtocolVersion=1` |
 | 云端资源上限 | 共享包、服务端和 Switch 互通夹具中的文件数、单文件体积、事务总体积和 Token 长度一致 |
 
 ## 7. 仍待完成
 
 - Android Java 云客户端、Token 云同步页面和真实设备验收。
-- Windows/Linux 图形界面实际启动验收。
+- Windows / Linux / macOS 图形界面实际启动与双端同步交互验收，以及 macOS `x64` CI 构建验证。
 - Switch 大气层真机读取存档和 HTTPS 连接验收。
 
 ## 8. 自托管服务器状态
 
-- 服务端代码已更新到提交 `ddfbcf9`，容器使用 token-only 构建运行。
-- 公网 HTTPS 健康检查通过，返回云同步协议版本 `1`；Token 访问 `/api/v1/games` 返回现有 2 个 `default` 用户云端游戏。
-- 云端 `default` 用户的游戏、存档、备份和封面目录均保留；账号目录、用户账号文件和 SMTP 配置已清理。
-- Nginx 证书已按当前公网实例重新签发，证书校验通过。
+- 服务端代码已更新并部署提交 `88b7a65`，容器运行于 token-only 模式并内置 `python3` 与 `git`，已挂载持久化转换器目录。
+- 公网 HTTPS 反向代理与本机回环健康检查均返回 HTTP 200 及云同步协议版本 `1`。
+- Token 访问 `POST /api/v1/converters/update` 与 `GET /api/v1/converters` 均返回 HTTP 200，已从配置仓库拉取并发现 `WITCH ON THE HOLY NIGHT`（版本 `0.3.0`，提交 `7a0ddd5`）。
+- 分别携带 `windows` 与 `switch` 平台标识请求 `/api/v1/games`，现有 2 个 `default` 用户云端游戏、`converterId: null` 字段与存档数据均完整保留。

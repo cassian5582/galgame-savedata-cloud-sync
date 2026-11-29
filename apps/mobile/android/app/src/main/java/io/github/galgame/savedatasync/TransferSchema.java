@@ -17,7 +17,7 @@ import java.util.Set;
 final class TransferSchema {
 
   /** 设备描述、发现 TXT 和连接二维码的协议版本，与共享 PROTOCOL_VERSION 相同。 */
-  static final int PROTOCOL_VERSION = 5;
+  static final int PROTOCOL_VERSION = 6;
 
   static final String ERROR_CODES =
     "invalid-request protocol-mismatch session-mismatch task-conflict invalid-archive " +
@@ -79,7 +79,7 @@ final class TransferSchema {
 
   /** 校验设备平台，取值与 shared 的 DevicePlatform 相同。 */
   static void platform(Object value) throws ArchiveFailure {
-    one(value, "windows", "linux", "android");
+    one(value, "windows", "linux", "macos", "android");
   }
 
   static String fileId(Object value, int index) throws ArchiveFailure {

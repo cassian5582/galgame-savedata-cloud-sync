@@ -1,5 +1,6 @@
 //! 配置、数据、备份库和缓存目录的位置。
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -36,7 +37,7 @@ impl StorageDirectories {
     }
 }
 
-/// 用户眼里程序所在的文件夹：从 AppImage 运行时是 `.AppImage` 文件所在的文件夹，否则是主程序所在的文件夹。
+/// 用户眼里程序所在的文件夹：AppImage 运行时是 `.AppImage` 文件所在目录，macOS `.app` 包运行时是 `.app` 所在目录，否则是主程序所在目录。
 ///
 /// # Errors
 ///
@@ -52,6 +53,22 @@ fn program_directory() -> Result<Option<PathBuf>, String> {
         {
             if executable.starts_with(&mount) {
                 return Ok(Path::new(&image).parent().map(Path::to_path_buf));
+            }
+        }
+    }
+    // macOS 从 .app 启动时可执行文件位于 `<dir>/<Name>.app/Contents/MacOS/<bin>`，便携数据应放在 .app 旁边的 `<dir>`。
+    if cfg!(target_os = "macos") {
+        if let Some(macos_dir) = executable.parent() {
+            if macos_dir.file_name() == Some(OsStr::new("MacOS")) {
+                if let Some(contents_dir) = macos_dir.parent() {
+                    if contents_dir.file_name() == Some(OsStr::new("Contents")) {
+                        if let Some(bundle_dir) = contents_dir.parent() {
+                            if bundle_dir.extension() == Some(OsStr::new("app")) {
+                                return Ok(bundle_dir.parent().map(Path::to_path_buf));
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -77,7 +94,7 @@ pub fn resolve<R: Runtime>(app: &AppHandle<R>) -> Result<StorageDirectories, Str
         .local_data_dir()
         .map_err(unavailable)?
         .join(APP_DIRECTORY_NAME);
-    // Windows 没有单独的缓存根，缓存放在 Local 下本应用文件夹的 cache 里；Linux 用 XDG 缓存目录。
+    // Windows 没有单独的缓存根，缓存放在 Local 下本应用文件夹的 cache 里；Linux 与 macOS 使用系统缓存目录。
     let cache = if cfg!(windows) {
         local.join("cache")
     } else {
@@ -86,11 +103,17 @@ pub fn resolve<R: Runtime>(app: &AppHandle<R>) -> Result<StorageDirectories, Str
             .map_err(unavailable)?
             .join(APP_DIRECTORY_NAME)
     };
-    Ok(StorageDirectories {
-        config: paths
+    // macOS 上 config_dir 与 local_data_dir 同指 Application Support，将 config 与 data/backups 设为平级子目录，避免私有目录互相包含。
+    let config = if cfg!(target_os = "macos") {
+        local.join("config")
+    } else {
+        paths
             .config_dir()
             .map_err(unavailable)?
-            .join(APP_DIRECTORY_NAME),
+            .join(APP_DIRECTORY_NAME)
+    };
+    Ok(StorageDirectories {
+        config,
         data: local.join("data"),
         backups: local.join("backups"),
         cache,

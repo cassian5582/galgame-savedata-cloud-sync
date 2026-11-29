@@ -9,7 +9,7 @@ import type { MigrationChain } from '../storage/migration.ts'
 import { compareNames } from '../sync/snapshot-compare.ts'
 
 /** 游戏库配置的格式版本。 */
-export const LIBRARY_SCHEMA_VERSION = 3
+export const LIBRARY_SCHEMA_VERSION = 4
 
 /** 游戏库配置的迁移链。 */
 export const LIBRARY_MIGRATIONS: MigrationChain = {
@@ -18,6 +18,8 @@ export const LIBRARY_MIGRATIONS: MigrationChain = {
   steps: {
     // 版本 3 的平台多了 linux，已有内容不变；版本号加一让 1.0 拒绝启动，而不是把含 linux 的游戏库当成损坏数据。
     2: (value) => ({ ...value, schemaVersion: 3 }),
+    // 版本 4 的平台多了 macos，已有内容不变；版本号加一让旧版应用拒绝启动，而不是把含 macos 的游戏库当成损坏数据。
+    3: (value) => ({ ...value, schemaVersion: 4 }),
   },
 }
 

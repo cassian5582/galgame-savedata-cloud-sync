@@ -40,7 +40,8 @@ const CONTROL_GRACE_MS = 10_000
 /** 按设备 ID 查找新地址的时长。 */
 const LOOKUP_TIMEOUT_MS = 5000
 /** 计算机名为空时发给对方的本机名称，让对方至少能看出是哪种系统的电脑。 */
-const FALLBACK_NAME = LOCAL_PLATFORM === 'linux' ? 'Linux' : 'Windows'
+const FALLBACK_NAME =
+  LOCAL_PLATFORM === 'linux' ? 'Linux' : LOCAL_PLATFORM === 'macos' ? 'macOS' : 'Windows'
 /** 这些错误说明地址上可能已经不是这台设备，可以换地址再试。 */
 const RELOCATABLE_CODES: readonly OperationErrorCode[] = [
   'network-failure',

@@ -50,7 +50,7 @@ export const HTTP_ERROR_STATUS = {
 
 /** 判断是不是 DevicePlatform 的取值。 */
 export function isDevicePlatform(value: unknown): value is DevicePlatform {
-  return value === 'windows' || value === 'linux' || value === 'android'
+  return value === 'windows' || value === 'linux' || value === 'macos' || value === 'android'
 }
 
 /** 判断协议版本是否等于当前的 PROTOCOL_VERSION。 */

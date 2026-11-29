@@ -74,17 +74,26 @@ final class ListenerLibrary {
   }
 
   /** 游戏库配置的格式版本，与共享 LIBRARY_SCHEMA_VERSION 相同。 */
-  static final int LIBRARY_VERSION = 3;
+  static final int LIBRARY_VERSION = 4;
   /** 游戏库配置的迁移链，步骤与共享 LIBRARY_MIGRATIONS 一一对应。 */
   static final DataMigration.Chain LIBRARY_MIGRATIONS = new DataMigration.Chain(
     2,
     LIBRARY_VERSION,
-    // 版本 3 的平台多了 linux，已有内容不变；版本号加一让 1.0 拒绝启动，而不是把含 linux 的游戏库当成损坏数据删除。
-    Map.of(2, value -> {
-      Map<String, Object> next = new LinkedHashMap<>(value);
-      next.put("schemaVersion", 3);
-      return next;
-    })
+    // 版本 3 新增 linux、版本 4 新增 macos，已有内容不变；版本号递增让旧版拒绝启动，而不是把含新平台的游戏库当成损坏数据删除。
+    Map.of(
+      2,
+      value -> {
+        Map<String, Object> next = new LinkedHashMap<>(value);
+        next.put("schemaVersion", 3);
+        return next;
+      },
+      3,
+      value -> {
+        Map<String, Object> next = new LinkedHashMap<>(value);
+        next.put("schemaVersion", 4);
+        return next;
+      }
+    )
   );
   /** 已保存设备的最多台数，也是一个游戏的关联和排除设备的最多条数；与共享 LIBRARY_LIMITS.maxDevices 相同。 */
   private static final int MAX_DEVICES = 32;

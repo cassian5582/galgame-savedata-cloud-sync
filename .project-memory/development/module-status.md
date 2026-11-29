@@ -18,7 +18,7 @@ tags: [模块状态, 开发进度]
 
 | 模块 | 状态 | 负责人 | 相关文件 | 边界与风险 | 下一步 |
 | --- | --- | --- | --- | --- | --- |
-| 桌面端云同步 | done | 维护者 | `apps/desktop/src/backend/cloud-*.ts`、`apps/desktop/src/bridge/cloud-bridge.ts`、`apps/desktop/src/renderer/src/features/cloud/` | 支持自托管服务器管理、Token 保存、云端游戏与双向同步、备份和恢复；Windows/Linux 图形界面仍需实际启动验收 | 在目标桌面环境补充界面联调验收 |
+| 桌面端云同步与 macOS 支持 | done | 维护者 | `apps/desktop/src/backend/`、`apps/desktop/src-tauri/`、`apps/desktop/scripts/`、`apps/desktop/src/renderer/src/features/cloud/` | 支持 Windows、Linux、macOS（`arm64` / `x64`）、自托管云同步与 SaveBridge 转换选择；Windows/Linux/macOS 图形界面交互及 `x64` CI 打包仍需实机/CI 验收 | 在目标桌面环境与 CI 补充界面交互和 `x64` 打包验收 |
 | Android 端云同步与游戏库 | active | 维护者 | `apps/mobile/` | 游戏添加、导入、重命名和保存统一按规范化名称判重，游戏页按目录最新文件修改时间排序；云同步和真实 Android 验收尚未完成 | 实现 Java 云客户端插件、Token 云同步页面，并在真机验收 |
 | Switch 大气层客户端 | done | 维护者 | `apps/switch/`、`.github/workflows/switch-build.yml` | 原生 C++17 `.nro` 客户端对接 REST v1；真机读取存档和 HTTPS 连接尚未运行验证 | 在大气层真机验收 |
 

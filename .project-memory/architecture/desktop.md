@@ -1,8 +1,8 @@
 ---
 doc_type: architecture
 status: active
-updated: 2026-11-26
-tags: [Windows, 桌面端, Tauri, sidecar, 存储目录]
+updated: 2026-11-29
+tags: [Windows, macOS, Linux, 桌面端, Tauri, sidecar, 存储目录]
 ---
 
 # 桌面端平台层
@@ -42,7 +42,7 @@ tags: [Windows, 桌面端, Tauri, sidecar, 存储目录]
 
 生命周期：
 
-- 关闭主窗口时宿主拦下关闭并发 `shutdown`；`isStopped` 为 true 时退出，为 false 时显示 sidecar 给的提示，窗口保持打开，可以再次关闭重试。
+- 关闭主窗口或 macOS 触发系统退出（`RunEvent::ExitRequested`）时宿主拦下退出并发 `shutdown`；`isStopped` 为 true 时退出，为 false 时显示 sidecar 给的提示，窗口保持打开，可以再次关闭重试。macOS 上点击 Dock 图标触发 `RunEvent::Reopen` 且没有可见窗口时重新显示并聚焦主窗口。
 - sidecar 发 `fatal` 时宿主显示提示后以退出码 1 退出。sidecar 意外退出时宿主显示提示后退出；`ready` 之前退出时还没有翻译好的文字，提示用固定的英文。
 - 宿主被强制结束时 sidecar 的 stdin 关闭，sidecar 停止服务后自行退出。
 
@@ -75,7 +75,7 @@ tags: [Windows, 桌面端, Tauri, sidecar, 存储目录]
 
 ## 3. 分发包与应用标识
 
-`pnpm desktop:package`（`apps/desktop/scripts/package.mjs`）按本机平台调用 `package-windows.mjs` 或 `package-linux.mjs`，输出到 `apps/desktop/release/`。Windows x64 上的产物：
+`pnpm desktop:package`（`apps/desktop/scripts/package.mjs`）按本机平台调用 `package-windows.mjs`、`package-linux.mjs` 或 `package-macos.mjs`，输出到 `apps/desktop/release/`。Windows x64 上的产物：
 
 - `SavedataSync-<版本>-windows-amd64-setup.exe`：NSIS 安装包，安装时选择只为当前用户安装（`%LOCALAPPDATA%\Savedata Sync`）或为所有用户安装（`%ProgramFiles%\Savedata Sync`，需要管理员权限）；管理员账户启动安装包时先弹出 UAC（NSIS MultiUser 的执行级别为 `Highest`）；界面语言和应用一致，按系统语言在英文、简体中文、繁体中文和日文间选择，都不匹配时用英文；缺少 WebView2 时下载引导程序安装。卸载只删除程序文件，存储目录保留。
 - `SavedataSync-<版本>-windows-amd64-portable.zip`：一个文件夹，内含 `SavedataSync.exe` 和 `savedata-sync-backend.exe`，不带 `portable_data`。
@@ -89,11 +89,11 @@ Linux x64 上的产物（规则见 [ADR-0007](../decisions/ADR-0007-linux-deskto
 
 两种包都由 Tauri 生成，打包时打开 `bundle.targets` 的 `deb` 和 `appimage`。AppImage 由 linuxdeploy 组装，它会用 patchelf 把 `usr/bin` 里每个可执行文件的 RUNPATH 改成 `$ORIGIN/../lib`，没有排除选项；这一改写会挪动文件内容，pkg 附在 sidecar 末尾的代码按固定偏移读取，改写后 sidecar 启动即崩溃。所以 `build-sidecar-exe.mjs` 在 Linux 上先用 patchelf 把基础 Node 的 RUNPATH 设成同样的值再交给 pkg，linuxdeploy 写同样长的值时原地覆盖，文件不变；`package-linux.mjs` 最后解出 AppImage 里的 sidecar 和构建结果逐字节比较，不同就失败。Linux 版 sidecar 要求的 glibc 不高于 2.28，主程序要求的版本取决于构建机。在 Ubuntu 22.04 容器里打出的两个包，在没装开发依赖的 Ubuntu 22.04 容器里验证过：deb 用 `apt install` 装上后依赖齐全，AppImage 在只装了 GTK 3 和 Mesa、没有 WebKitGTK 的系统上运行；两者都能打开窗口、启动 sidecar，数据分别写进 XDG 目录和 `portable_data`。deb 的维护者字段为 Tauri 按 `identifier` 推出的 `github`：设 `bundle.publisher` 会同时改变 Windows 安装包登记表项的路径，已装的 1.0 认不出来。
 
-sidecar 可执行文件由 `apps/desktop/scripts/build-sidecar-exe.mjs` 用 `@yao-pkg/pkg` 生成：先用 pkg 固定的 pkg-fetch 下载预编译的 Node 22 基础二进制（按 pkg-fetch 登记的哈希校验，没有预编译文件时报错，不从源码编译），用 resedit 把文件说明、产品名和版本号改成本应用的（图标和版权声明保留 Node 的），再经 `PKG_NODE_PATH` 交给 pkg 打包 `out/sidecar/index.cjs`，输出到 `src-tauri/binaries/savedata-sync-backend-<目标三元组>`（Windows 为 `x86_64-pc-windows-msvc.exe`，Linux 为 `x86_64-unknown-linux-gnu`，Git 忽略）。Tauri 把它复制到主程序旁并改名为 `savedata-sync-backend`（Windows 加 `.exe`）。Linux 上不改版本信息，ELF 没有这类资源。内嵌的 Node 版本由锁文件里的 pkg 版本决定（pkg 6.26.0 对应 Node 22.23.5），和执行打包命令的 Node 无关；`@yao-pkg/pkg` 写范围版本，`pnpm update` 升级 pkg 即可拿到 Node 安全补丁。sidecar 可执行文件约 59 MB，安装包约 18 MiB，免安装 zip 约 25 MB，都没有数字签名。选 pkg 不选 Node SEA：同样内嵌 Node 22，SEA 用的官方 Node 带完整区域数据，可执行文件大约多 30 MB。
+sidecar 可执行文件由 `apps/desktop/scripts/build-sidecar-exe.mjs` 用 `@yao-pkg/pkg` 生成：先用 pkg 固定的 pkg-fetch 下载预编译的 Node 22 基础二进制（按 pkg-fetch 登记的哈希校验，没有预编译文件时报错，不从源码编译），Windows 上用 resedit 把文件说明、产品名和版本号改成本应用的（图标和版权声明保留 Node 的），macOS 上复制后执行 ad-hoc `codesign --force --sign -` 签名，再经 `PKG_NODE_PATH` 交给 pkg 打包 `out/sidecar/index.cjs`，输出到 `src-tauri/binaries/savedata-sync-backend-<目标三元组>`（Windows 为 `x86_64-pc-windows-msvc.exe`，Linux 为 `x86_64-unknown-linux-gnu`，macOS 为 `aarch64-apple-darwin` 与 `x86_64-apple-darwin`，Git 忽略）。macOS 通过 `package-macos.mjs` 构建未签名 `.app` 与 `SavedataSync-<版本>-macos-<arm64|x64>.dmg`（最低支持 macOS 11.0）。Tauri 把它复制到主程序旁并改名为 `savedata-sync-backend`（Windows 加 `.exe`）。Linux 与 macOS 不改版本信息资源。内嵌的 Node 版本由锁文件里的 pkg 版本决定（pkg 6.26.0 对应 Node 22.23.5），和执行打包命令的 Node 无关；`@yao-pkg/pkg` 写范围版本，`pnpm update` 升级 pkg 即可拿到 Node 安全补丁。sidecar 可执行文件约 59 MB，安装包约 18 MiB，免安装 zip 约 25 MB，都没有数字签名。选 pkg 不选 Node SEA：同样内嵌 Node 22，SEA 用的官方 Node 带完整区域数据，可执行文件大约多 30 MB。
 
 应用标识为 `io.github.galgame.savedatasync`，产品名 `Savedata Sync`（安装目录、快捷方式和系统“应用”列表里的名称都用它，不随界面语言变化；窗口标题由 sidecar 按界面语言给出），主程序文件名 `SavedataSync`。WebView 数据放在缓存目录的 `webview` 子目录；界面不使用 localStorage、IndexedDB 等浏览器存储，删掉这个目录不丢数据。
 
-公共原图为仓库根目录的 `assets/app-logo.webp`（512 × 512 透明无损 WebP）。侧栏以 64×64 显示，HTML 图标和界面通过构建引用同一资源。`resources/app-icon.ico` 提供 Windows 多尺寸图标（16、20、24、32、40、48、64、96、128、256，256 为 PNG、其余为 32 位 BMP），由 `tauri.conf.json` 的 `bundle.icon` 指定，`tauri-build` 把它写进主程序资源，窗口也使用它。Linux 的窗口图标要 PNG，`bundle.icon` 另列 `resources/app-icon.png`，内容就是 ICO 里 256×256 的那一帧。
+公共原图为仓库根目录的 `assets/app-logo.webp`（512 × 512 透明无损 WebP）。侧栏以 64×64 显示，HTML 图标和界面通过构建引用同一资源。`resources/app-icon.ico` 提供 Windows 多尺寸图标，`resources/app-icon.png` 提供 Linux 窗口图标，`resources/app-icon.icns` 提供 macOS `.app`/`.dmg` 应用图标，均由 `tauri.conf.json` 的 `bundle.icon` 指定。
 
 ## 4. 系统明暗主题
 
@@ -126,12 +126,12 @@ sidecar 可执行文件由 `apps/desktop/scripts/build-sidecar-exe.mjs` 用 `@ya
 
 - `start` 接受 1 到 65535 的整数，本机显式启动后监听 `0.0.0.0`，冲突返回错误。端口保存到应用私有目录，首次生成 49152 到 65535 的随机值；`randomizePort()` 选择并保存另一个端口。
 - 快照含设备 ID、本机设备名、配置端口、实际监听地址与开始监听的时间（Unix 毫秒）、本机 IPv4 地址、运行错误和局域网广播状态；没有 sessionId、私有路径或文件内容。
-- 本机 IPv4 由 `recommended-address.ts` 推荐：Windows 用 `route print -4` 查默认路由和 metric，用 `reg query` 查网卡驱动是否标记为物理网卡（NCF_PHYSICAL），按 IP 和 `os.networkInterfaces()` 对应，不启动 PowerShell，通常 0.2–0.3 秒；Linux 读 `/proc/net/route` 和 `/sys/class/net/<网卡>/device`，按网卡名对应，不运行外部命令。先取物理网卡且有默认网关的地址，没有时取任意有默认网关的地址，再加 Windows 移动热点 192.168.137.1；排除代理软件常用的 198.18.0.0/15，一个都没有时退回全部可用地址；按推荐顺序、去重，最多 8 个。服务每次启动后在后台重新读取，读到之前为 `null`，设备页显示读取中；之后缓存 30 秒并在后台刷新；查询失败时为空数组。
+- 本机 IPv4 由 `recommended-address.ts` 推荐：Windows 用 `route print -4` 和 `reg query`；Linux 读 `/proc/net/route` 和 `/sys/class/net/<网卡>/device`；macOS 运行 `/usr/sbin/netstat -rn -f inet` 与 `/usr/sbin/networksetup -listallhardwareports`（排除网桥接口并让主默认路由优先于接口限定默认路由）。先取物理网卡且有默认网关的地址，没有时取任意有默认网关的地址，再加 Windows 移动热点 192.168.137.1；排除代理软件常用的 198.18.0.0/15，一个都没有时退回全部可用地址；按推荐顺序、去重，最多 8 个。服务每次启动后在后台重新读取，读到之前为 `null`，设备页显示读取中；之后缓存 30 秒并在后台刷新；查询失败时为空数组。
 - 设备页用设备 ID、实际端口和这组地址生成连接二维码，第一个地址作为显示和复制的地址。已保存的设备按最近连接排序：`library-store.ts` 在每次新连接（目录请求带 `x-sync-connect: 1`）时把该设备移到开头，连接期间的目录刷新不改顺序。
 - 设备页的本机服务卡片用 shared/ui `ServiceHero` 的常规排版，运行信息只有运行时长和局域网广播状态。地址按原本的字号放在二维码左边放不下时，二维码先收进地址旁的按钮；收起后或者卡片窄到地址单独占一行后还放不下，才按放得下的比例缩小地址，直到最窄的窗口都不会伸到开关底下或超出卡片。放不放得下由 `ServiceHero` 量出地址的实际宽度来判断，不按固定的卡片宽度或字号：比较的是看得见的边，复制按钮只算图标，地址行可以伸进二维码左侧的间距，和开关光晕（`--ss-service-glow`）伸进右侧间距一样多，二维码两边的空隙看起来一样宽；换字体或改系统缩放也不会把地址压到二维码底下。连着哪台设备看下方设备列表里设备图标的绿点。已保存的设备行只显示名称和地址，状态只靠图标颜色表示：灰色是离线，蓝色是在线（附近搜到或已连接），已连接再在右下角加绿点；附近搜到时地址换成搜到的地址。服务停止时显示端口输入框和换随机端口的图标按钮（shared/ui `ShuffleIcon`，悬停提示“随机生成”）；窗口窄到一行放不下时，输入框和按钮一起换到标签下一行。设备列表的行不能点，不加悬停反馈。
 - `chooseTarget()` 打开原生系统选择器，选中后登记为本机目录并返回 `DirectorySelectionResult`，取消返回 cancelled。全部 Promise 将失败转为脱敏错误。界面每秒读取状态，卸载停止轮询。
 
-服务开始监听后，`src/backend/discovery-advertiser.ts` 用 `@homebridge/ciao` 在局域网广播 `_savedata-sync._tcp`（格式见[共享包](shared-package.md#9-发现与连接二维码)）：实例名取本机名称，TXT 的 `pf` 取 `src/backend/local-platform.ts` 的 `LOCAL_PLATFORM`（Linux 上为 `linux`，其余为 `windows`；设备描述、目录表交换和封面 User-Agent 用同一个值），SRV 主机名由设备 ID 生成，只发 IPv4，每块网卡只回答这块网卡的地址；网卡增减或地址变化后 ciao 每 15 秒检查一次并重新宣告。停止服务和退出应用时发送 goodbye 包并关闭 UDP 5353 套接字，最多等 3 秒。广播失败不影响 HTTP 服务，快照的 `discovery.status` 为 `failed`，每 30 秒重试。`advertising` 只表示本机已发出宣告，防火墙拦截 UDP 5353 时其他设备仍然搜不到。
+服务开始监听后，`src/backend/discovery-advertiser.ts` 用 `@homebridge/ciao` 在局域网广播 `_savedata-sync._tcp`（格式见[共享包](shared-package.md#9-发现与连接二维码)）：实例名取本机名称，TXT 的 `pf` 取 `src/backend/local-platform.ts` 的 `LOCAL_PLATFORM`（Linux 为 `linux`，macOS 为 `macos`，其余为 `windows`；设备描述、目录表交换和封面 User-Agent 用同一个值），SRV 主机名由设备 ID 生成，只发 IPv4，每块网卡只回答这块网卡的地址；网卡增减或地址变化后 ciao 每 15 秒检查一次并重新宣告。停止服务和退出应用时发送 goodbye 包并关闭 UDP 5353 套接字，最多等 3 秒。广播失败不影响 HTTP 服务，快照的 `discovery.status` 为 `failed`，每 30 秒重试。`advertising` 只表示本机已发出宣告，防火墙拦截 UDP 5353 时其他设备仍然搜不到。
 
 `src/backend/discovery-browser.ts` 用 `bonjour-service` 搜索 `_savedata-sync._tcp`，和 ciao 广播在同一进程里同时使用 UDP 5353。Linux 上系统的 avahi-daemon 也占着 UDP 5353 时，广播和搜索照常工作，avahi-browse 也能看到本机的广播（实测）。搜索在续期后进行，停止续期 10 秒后停止并关闭套接字；按设备 ID 查找期间也保持搜索。mDNS 应答方只在被问到或上线时宣告，所以搜索期间每 4 秒重新查询。搜到的服务要请求 `/v1/device` 得到 200 才出现在结果里，每次重新查询时一并重新探测，已出现的服务连续 2 次失败后去掉；离开的设备不一定发出 goodbye 包，原因见 [Android 平台层](android.md#12-局域网设备搜索)。结果排除本机设备 ID，同一设备 ID 只保留一项；TXT 协议版本不同的设备只列出实例名，界面显示为版本不同。无法开始搜索时状态为 `failed`，下次续期再试。
 
@@ -139,14 +139,14 @@ sidecar 可执行文件由 `apps/desktop/scripts/build-sidecar-exe.mjs` 用 `@ya
 
 存储目录按 [ADR-0005](../decisions/ADR-0005-tauri-sidecar-and-storage-layout.md) 划分，由宿主的 `storage.rs` 算出后用命令行参数传给 sidecar：
 
-| 目录 | Windows 位置 | 内容 |
-| --- | --- | --- |
-| 配置 | `%APPDATA%\galgame-savedata-sync\` | `preferences.json`（主题、语言），第一次保存时创建 |
-| 数据 | `%LOCALAPPDATA%\galgame-savedata-sync\data\` | `identity.json`、`directories.json`、`game-library.json`、`service-settings.json`、`backup-settings.json`、`backup-library.json`、`interrupted-writes/`、`posters/`（游戏封面，见[游戏封面](poster.md#6-封面存储)） |
-| 备份库 | `%LOCALAPPDATA%\galgame-savedata-sync\backups\` | 默认位置，用户可在设置页换到别的文件夹，见第 12 节 |
-| 缓存 | `%LOCALAPPDATA%\galgame-savedata-sync\cache\` | `transfer-archives-v1/`、`webview/` |
+| 目录 | Windows 位置 | Linux / macOS 位置 | 内容 |
+| --- | --- | --- | --- |
+| 配置 | `%APPDATA%\galgame-savedata-sync\` | Linux `~/.config/galgame-savedata-sync/`；macOS `~/Library/Application Support/galgame-savedata-sync/config/` | `preferences.json`（主题、语言），第一次保存时创建 |
+| 数据 | `%LOCALAPPDATA%\galgame-savedata-sync\data\` | Linux `~/.local/share/galgame-savedata-sync/data/`；macOS `~/Library/Application Support/galgame-savedata-sync/data/` | `identity.json`、`directories.json`、`game-library.json`、`service-settings.json`、`backup-settings.json`、`backup-library.json`、`interrupted-writes/`、`posters/`（游戏封面，见[游戏封面](poster.md#6-封面存储)） |
+| 备份库 | `%LOCALAPPDATA%\galgame-savedata-sync\backups\` | Linux `~/.local/share/galgame-savedata-sync/backups/`；macOS `~/Library/Application Support/galgame-savedata-sync/backups/` | 默认位置，用户可在设置页换到别的文件夹，见第 12 节 |
+| 缓存 | `%LOCALAPPDATA%\galgame-savedata-sync\cache\` | Linux `~/.cache/galgame-savedata-sync/`；macOS `~/Library/Caches/galgame-savedata-sync/` | `transfer-archives-v1/`、`webview/` |
 
-程序所在文件夹里有 `portable_data` 文件夹时进入便携模式，四个目录换成它下面的 `config`、`data`、`backups`、`cache`；应用不创建 `portable_data`。程序所在文件夹一般是主程序所在的文件夹；从 AppImage 运行时主程序在临时挂载点里，改用环境变量 `APPIMAGE` 所指 `.AppImage` 文件所在的文件夹，并要求主程序确实在 `APPDIR` 下，防止从另一个 AppImage 启动时继承来的变量生效（`storage.rs`）。deb 的主程序在 `/usr/bin`，那里不会有 `portable_data`，始终用 XDG 目录（位置见 ADR-0005）。AppImage 的便携模式在 Linux 上验证过：数据只写进 `.AppImage` 旁边的 `portable_data`。
+程序所在文件夹里有 `portable_data` 文件夹时进入便携模式，四个目录换成它下面的 `config`、`data`、`backups`、`cache`；应用不创建 `portable_data`。程序所在文件夹一般是主程序所在的文件夹；从 AppImage 运行时主程序在临时挂载点里，改用环境变量 `APPIMAGE` 所指 `.AppImage` 文件所在的文件夹，并要求主程序确实在 `APPDIR` 下，防止从另一个 AppImage 启动时继承来的变量生效（`storage.rs`）；从 macOS `.app` 包运行时按 `.app` 所在目录判断 `portable_data`。deb 的主程序在 `/usr/bin`，那里不会有 `portable_data`，始终用 XDG 目录（位置见 ADR-0005）。AppImage 与 macOS `.app` 的便携模式均已验证。
 
 启动时 `startBackend` 创建四个目录并解析成真实路径，兼容系统目录重定向；然后把配置、数据、缓存目录登记为私有目录，备份库由备份存储登记。目录适配器拒绝把私有目录和备份库及其父子目录选作同步根。
 

@@ -15,7 +15,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use tauri::window::Color;
 use tauri::{
-    AppHandle, Manager, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Manager, RunEvent, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
 };
 use tauri_plugin_dialog::{DialogExt, FileDialogBuilder, FilePath, MessageDialogKind};
 use tauri_plugin_opener::OpenerExt;
@@ -322,8 +323,18 @@ fn start(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn request_shutdown(state: &HostState) {
+    if state.is_closing.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if let Err(error) = state.sidecar.shutdown() {
+        // stdin 已关闭说明 sidecar 已经退出，读取线程会提示并退出。
+        eprintln!("Failed to ask the sidecar to stop: {error}");
+    }
+}
+
 fn main() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                 // 窗口可能最小化或在后台；聚焦失败不影响已运行的实例。
@@ -354,13 +365,7 @@ fn main() {
                 WindowEvent::CloseRequested { api, .. } => {
                     // 先请求 sidecar 停止服务，收到成功的结果后再退出。
                     api.prevent_close();
-                    if state.is_closing.swap(true, Ordering::SeqCst) {
-                        return;
-                    }
-                    if let Err(error) = state.sidecar.shutdown() {
-                        // stdin 已关闭说明 sidecar 已经退出，读取线程会提示并退出。
-                        eprintln!("Failed to ask the sidecar to stop: {error}");
-                    }
+                    request_shutdown(&state);
                 }
                 WindowEvent::ThemeChanged(_) => {
                     if let Some(window) = window.app_handle().get_webview_window(window.label()) {
@@ -370,6 +375,30 @@ fn main() {
                 _ => {}
             }
         })
-        .run(tauri::generate_context!())
-        .expect("failed to run the Tauri application");
+        .build(tauri::generate_context!())
+        .expect("failed to build the Tauri application");
+
+    app.run(|app, event| match event {
+        RunEvent::ExitRequested { api, code, .. } if code.is_none() => {
+            if let Some(state) = app.try_state::<Arc<HostState>>() {
+                if !state.is_exiting.load(Ordering::SeqCst) {
+                    // macOS Cmd+Q 或系统请求退出时先走优雅停服流程，收到 sidecar 停止应答后再退出。
+                    api.prevent_exit();
+                    request_shutdown(&state);
+                }
+            }
+        }
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen {
+            has_visible_windows,
+            ..
+        } if !has_visible_windows => {
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+                let _ = window.show();
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }
+        _ => {}
+    });
 }

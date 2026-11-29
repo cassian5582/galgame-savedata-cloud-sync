@@ -22,6 +22,8 @@ const NCF_VIRTUAL = 0x1
 const NCF_PHYSICAL = 0x4
 /** `/proc/net/route` 的 Flags 列里表示路由已启用的位（内核的 RTF_UP）。 */
 const RTF_UP = 0x1
+/** macOS `netstat` 中接口限定默认路由（IFSCOPE，标志位 I）相对主默认路由的优先级偏移。 */
+const MACOS_SCOPED_DEFAULT_OFFSET = 1000
 
 /** 本机一个 IPv4 地址及其所在网卡的信息，用来判断其他设备能不能访问到它。 */
 export interface NetworkAddressCandidate {
@@ -30,14 +32,15 @@ export interface NetworkAddressCandidate {
   /**
    * 地址在物理网卡上，如 PCI 有线网卡、无线网卡和 USB 网卡；虚拟机、Hyper-V、Docker、网桥、VPN、代理和热点网卡都不是。
    * Windows 上指网卡驱动声明了 NCF_PHYSICAL 且没有 NCF_VIRTUAL，注册表里找不到这个地址时按非物理网卡处理；
-   * Linux 上指 `/sys/class/net/<网卡>/device` 存在。
+   * Linux 上指 `/sys/class/net/<网卡>/device` 存在；
+   * macOS 上指 `networksetup -listallhardwareports` 列出且非网桥的硬件端口。
    */
   readonly isPhysical: boolean
   /** 地址所在网卡上有 IPv4 默认路由。 */
   readonly hasDefaultRoute: boolean
   /**
-   * 有默认路由时取默认路由的 metric；没有时 Windows 取本机地址主机路由的 metric，Linux 取这块网卡上路由的最小 metric。
-   * 越小越优先。
+   * 有默认路由时取默认路由的 metric；没有时 Windows 取本机地址主机路由的 metric，Linux 取这块网卡上路由的最小 metric，
+   * macOS 按 `netstat -rn -f inet` 中主默认路由优先于接口限定默认路由的顺序取值。越小越优先。
    */
   readonly metric: number
 }
@@ -328,9 +331,130 @@ async function describeLinuxAddresses(
 }
 
 /**
+ * 解析 macOS `netstat -rn -f inet` 的 IPv4 路由表。
+ * 按路由出现顺序计算优先级；带 `I`（IFSCOPE）标志的默认路由附加 MACOS_SCOPED_DEFAULT_OFFSET 排在主默认路由之后。
+ */
+export function parseMacosNetstatRoute(output: string): InterfaceRouteMetrics {
+  const defaultRoutes = new Map<string, number>()
+  const interfaceRoutes = new Map<string, number>()
+  let isInInternetSection = false
+  let flagsIndex = -1
+  let netifIndex = -1
+  let order = 0
+  for (const rawLine of output.split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!isInInternetSection) {
+      if (line === 'Internet:') {
+        isInInternetSection = true
+      }
+      continue
+    }
+    if (line.endsWith(':') && line !== 'Internet:') {
+      break
+    }
+    if (!line) {
+      continue
+    }
+    const columns = line.split(/\s+/)
+    if (columns[0] === 'Destination') {
+      flagsIndex = columns.indexOf('Flags')
+      netifIndex = columns.indexOf('Netif')
+      continue
+    }
+    if (flagsIndex < 0 || netifIndex < 0) {
+      continue
+    }
+    const destination = columns[0] ?? ''
+    const flags = columns[flagsIndex] ?? ''
+    const netif = columns[netifIndex] ?? ''
+    if (!netif || !flags.includes('U')) {
+      continue
+    }
+    const isDefault =
+      destination === 'default' || destination === '0.0.0.0/0' || destination === '0.0.0.0'
+    const metric = isDefault && flags.includes('I') ? MACOS_SCOPED_DEFAULT_OFFSET + order : order
+    order += 1
+    setMinimum(interfaceRoutes, netif, metric)
+    if (isDefault) {
+      setMinimum(defaultRoutes, netif, metric)
+    }
+  }
+  return { defaultRoutes, interfaceRoutes }
+}
+
+/**
+ * 解析 macOS `networksetup -listallhardwareports` 的输出，返回非网桥硬件端口的网卡名集合。
+ * 系统未列出的虚拟隧道接口（如 utun、ipsec、feth）及 Bridge 接口不加入集合。
+ */
+export function parseMacosHardwarePorts(output: string): Set<string> {
+  const physical = new Set<string>()
+  let currentPort: string | null = null
+  for (const rawLine of output.split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (line.startsWith('VLAN Configurations')) {
+      break
+    }
+    if (!line) {
+      currentPort = null
+      continue
+    }
+    if (line.startsWith('Hardware Port:')) {
+      currentPort = line.slice('Hardware Port:'.length).trim()
+    } else if (line.startsWith('Device:')) {
+      const device = line.slice('Device:'.length).trim()
+      if (
+        device &&
+        currentPort !== null &&
+        !device.startsWith('bridge') &&
+        !/\bBridge\b/i.test(currentPort)
+      ) {
+        physical.add(device)
+      }
+      currentPort = null
+    }
+  }
+  return physical
+}
+
+async function describeMacosAddresses(
+  addresses: readonly LocalAddress[],
+): Promise<NetworkAddressCandidate[]> {
+  const execOptions = {
+    encoding: 'utf8' as const,
+    timeout: QUERY_TIMEOUT_MS,
+    maxBuffer: 4 * 1024 * 1024,
+  }
+  const [{ stdout: routeOutput }, portsOutput] = await Promise.all([
+    execFileAsync('/usr/sbin/netstat', ['-rn', '-f', 'inet'], execOptions),
+    execFileAsync('/usr/sbin/networksetup', ['-listallhardwareports'], execOptions).then(
+      (result) => result.stdout,
+      (error: unknown) => {
+        console.warn('Failed to read the macOS hardware ports.', error)
+        return ''
+      },
+    ),
+  ])
+  const { defaultRoutes, interfaceRoutes } = parseMacosNetstatRoute(routeOutput)
+  const physical = parseMacosHardwarePorts(portsOutput)
+  const deviceOf = (interfaceName: string): string => interfaceName.split(':')[0] ?? interfaceName
+  return addresses.map(({ address, interfaceName }) => {
+    const device = deviceOf(interfaceName)
+    const defaultMetric = defaultRoutes.get(device)
+    return {
+      address,
+      interfaceName,
+      isPhysical: physical.has(device),
+      hasDefaultRoute: defaultMetric !== undefined,
+      metric: defaultMetric ?? interfaceRoutes.get(device) ?? UNKNOWN_METRIC,
+    }
+  })
+}
+
+/**
  * 读取本机非回环 IPv4 地址，按系统的路由表和网卡信息返回 rankNetworkAddresses 选出并排序的地址。
- * Windows 上运行 route 和 reg，每个最长等 QUERY_TIMEOUT_MS，窗口隐藏；Linux 上读 `/proc/net/route` 和 `/sys/class/net`。
- * 路由表读取失败或系统不是 Windows 和 Linux 时 reject；网卡信息读取失败时按没有物理网卡处理。
+ * Windows 上运行 route 和 reg，每个最长等 QUERY_TIMEOUT_MS，窗口隐藏；Linux 上读 `/proc/net/route` 和 `/sys/class/net`；
+ * macOS 上运行 `/usr/sbin/netstat` 和 `/usr/sbin/networksetup`。
+ * 路由表读取失败或系统不在支持范围时 reject；网卡信息读取失败时按没有物理网卡处理。
  */
 export async function queryNetworkAddresses(): Promise<NetworkAddressCandidate[]> {
   const addresses = Object.entries(networkInterfaces()).flatMap(([interfaceName, items]) =>
@@ -344,7 +468,10 @@ export async function queryNetworkAddresses(): Promise<NetworkAddressCandidate[]
   if (process.platform === 'linux') {
     return rankNetworkAddresses(await describeLinuxAddresses(addresses))
   }
-  throw new Error('Network address selection requires Windows or Linux.')
+  if (process.platform === 'darwin') {
+    return rankNetworkAddresses(await describeMacosAddresses(addresses))
+  }
+  throw new Error('Network address selection requires Windows, Linux or macOS.')
 }
 
 /** 带缓存的本机 IPv4 地址读取器。 */
