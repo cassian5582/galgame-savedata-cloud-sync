@@ -18,7 +18,6 @@ tags: [索引]
 | 工作 | 状态 | 相关记忆文档 | 相关代码或配置 | 已完成 | 下一步 |
 | --- | --- | --- | --- | --- | --- |
 | 云端存档跨平台转换与 SaveBridge 集成 | in-review | `architecture/cloud-sync.md`、`architecture/switch.md`、`development/work-packages.md` | `apps/shared/src/cloud/`、`apps/cloud-server/`、`apps/desktop/`、`apps/switch/` | 已完成各端实现并部署到自托管服务器，实测通过 HTTPS 健康检查、SaveBridge 在线拉取更新与原有游戏保留验证 | 待维护者实测双平台上传下载并确认验收 |
-| macOS 桌面端支持与打包 | in-review | `decisions/ADR-0010-macos-desktop.md`、`architecture/desktop.md`、`architecture/shared-package.md`、`development/work-packages.md` | `apps/shared/`、`apps/desktop/`、`apps/mobile/android/`、`.github/workflows/` | 已完成全部代码、Rust 检查及本机 `arm64` `.app`/`.dmg` 构建与便携模式启动验证 | 待维护者在 macOS 实机验收图形界面与跨端同步，并确认 CI `x64` 构建 |
 
 ## 按任务查找
 

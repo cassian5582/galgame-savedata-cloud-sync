@@ -24,6 +24,8 @@ import { registerServiceIpc } from './service-ipc.ts'
 import { ServicePortSettings } from './service-port-settings.ts'
 import { DesktopLibrary } from './library-store.ts'
 import { registerLibraryIpc } from './library-ipc.ts'
+import { GAME_LAUNCHERS_FILE, GameLauncherStore } from './game-launcher-store.ts'
+import { registerLauncherIpc } from './launcher-ipc.ts'
 import { DesktopDiscoveryBrowser } from './discovery-browser.ts'
 import { DesktopDialer } from './dialer-session.ts'
 import { DesktopDialerSync } from './dialer-sync.ts'
@@ -66,8 +68,17 @@ export interface DesktopHost {
    * @returns 选中文件的绝对路径；取消时返回 null。
    */
   chooseImageFile(title: string): Promise<string | null>
+  /**
+   * 打开系统文件选择器，选取游戏可执行文件或 macOS `.app` 应用包。
+   *
+   * @param title 选择器窗口的标题。
+   * @returns 选中的绝对路径；取消时返回 null。
+   */
+  chooseExecutableFile(title: string): Promise<string | null>
   /** 用系统文件管理器打开路径；打不开时 reject。 */
   openPath(path: string): Promise<void>
+  /** 脱离主进程启动指定的游戏可执行文件或 `.app` 应用包；启动失败时 reject。 */
+  launchExecutable(path: string): Promise<void>
   /** 按主题偏好设置窗口和界面的明暗；system 表示跟随系统。 */
   setTheme(theme: ThemePreference): void
 }
@@ -191,6 +202,11 @@ export async function startBackend(options: BackendOptions): Promise<DesktopBack
     const posters = new PosterStore(join(dataDirectory, 'posters'))
     const library = new DesktopLibrary(files.library, adapter, posters)
     await library.load()
+    const launcherStore = new GameLauncherStore(join(dataDirectory, GAME_LAUNCHERS_FILE))
+    await launcherStore.load()
+    await launcherStore.pruneRemovedGames(
+      new Set(library.snapshot().config.games.map((game) => game.id)),
+    )
     stage = 'posters'
     await posters.prune(library.snapshot().config.games)
     stage = 'backups'
@@ -302,7 +318,10 @@ export async function startBackend(options: BackendOptions): Promise<DesktopBack
         manualBackups.hasRunningWork() ||
         cloudEngine.hasRunningWork(),
     )
-    registerLibraryIpc(router, library, httpService)
+    registerLibraryIpc(router, library, httpService, (gameIds) =>
+      launcherStore.pruneRemovedGames(gameIds),
+    )
+    registerLauncherIpc(router, library, launcherStore, host, translate)
     registerDialerIpc(router, dialer)
     registerPosterIpc(
       router,

@@ -160,6 +160,69 @@ fn picked_path(path: Option<FilePath>) -> Result<Value, String> {
         })
 }
 
+/// 校验绝对路径并在独立工作目录脱离主进程启动游戏可执行文件或 macOS `.app` 应用包。
+fn launch_executable_file(
+    #[cfg_attr(not(windows), allow(unused_variables))] app: &AppHandle,
+    raw_path: &str,
+) -> Result<(), String> {
+    let target = PathBuf::from(raw_path);
+    if !target.is_absolute() {
+        return Err("The executable path must be absolute.".to_owned());
+    }
+    if !target.exists() {
+        return Err("The executable file does not exist.".to_owned());
+    }
+    #[cfg(target_os = "macos")]
+    if target.is_dir()
+        && target
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("app"))
+    {
+        let output = std::process::Command::new("/usr/bin/open")
+            .arg(&target)
+            .output()
+            .map_err(|error| format!("Failed to launch the application bundle: {error}"))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+            return Err(if stderr.is_empty() {
+                format!("open exited with status {}.", output.status)
+            } else {
+                stderr
+            });
+        }
+        return Ok(());
+    }
+    #[cfg(windows)]
+    if target.is_file()
+        && target
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("lnk"))
+    {
+        return app
+            .opener()
+            .open_path(raw_path, None::<&str>)
+            .map_err(|error| error.to_string());
+    }
+    if !target.is_file() {
+        return Err("The selected target is not an executable file.".to_owned());
+    }
+    let mut command = std::process::Command::new(&target);
+    if let Some(parent) = target.parent() {
+        command.current_dir(parent);
+    }
+    command
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    // 脱离主进程启动游戏，丢弃 Child 句柄以保持游戏进程独立运行。
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| format!("Failed to launch the executable: {error}"))
+}
+
 fn handle_host_request(app: &AppHandle, state: &Arc<HostState>, id: u64, request: HostRequest) {
     let respond = move |state: &HostState, result: Result<Value, String>| {
         if let Err(error) = state.sidecar.respond(id, result) {
@@ -185,6 +248,18 @@ fn handle_host_request(app: &AppHandle, state: &Arc<HostState>, id: u64, request
                 respond(&state, picked_path(dialog.blocking_pick_file()));
             });
         }
+        HostRequest::ChooseExecutableFile { title } => {
+            let app = app.clone();
+            let state = Arc::clone(state);
+            std::thread::spawn(move || {
+                let dialog = file_dialog(&app, title);
+                #[cfg(windows)]
+                let dialog = dialog
+                    .add_filter("Programs", &["exe", "bat", "cmd", "lnk", "com"])
+                    .add_filter("All Files", &["*"]);
+                respond(&state, picked_path(dialog.blocking_pick_file()));
+            });
+        }
         HostRequest::OpenPath { path } => {
             let result = app
                 .opener()
@@ -192,6 +267,14 @@ fn handle_host_request(app: &AppHandle, state: &Arc<HostState>, id: u64, request
                 .map(|()| Value::Null)
                 .map_err(|error| error.to_string());
             respond(state, result);
+        }
+        HostRequest::LaunchExecutable { path } => {
+            let app = app.clone();
+            let state = Arc::clone(state);
+            std::thread::spawn(move || {
+                let result = launch_executable_file(&app, &path).map(|()| Value::Null);
+                respond(&state, result);
+            });
         }
         HostRequest::SetTheme { theme } => {
             let theme = match theme {

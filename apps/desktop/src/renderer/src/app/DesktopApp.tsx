@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button, Empty, Tooltip } from 'antd'
 import {
+  CaretRightOutlined,
   CloudDownloadOutlined,
   CloudServerOutlined,
   CloudUploadOutlined,
   ControlOutlined,
+  FolderOpenOutlined,
   HistoryOutlined,
 } from '@ant-design/icons'
 import {
@@ -46,6 +48,7 @@ import {
   desktopBackups,
   desktopCloud,
   desktopDataReset,
+  desktopLauncher,
   desktopSync,
 } from '../platform/sync-adapter.ts'
 import { ConfirmationDialog } from '../components/ConfirmationDialog.tsx'
@@ -156,6 +159,7 @@ export function DesktopApp({
     servers: [],
     bindings: [],
   })
+  const [launchers, setLaunchers] = useState<Readonly<Record<string, string>>>({})
   const [isCloudServerOpen, setIsCloudServerOpen] = useState(false)
   const [editingCloudServer, setEditingCloudServer] = useState<CloudServerView | null>(null)
   const [cloudSyncTarget, setCloudSyncTarget] = useState<CloudSyncTarget | null>(null)
@@ -219,15 +223,21 @@ export function DesktopApp({
   const syncedCloudServerIdsRef = useRef<Set<string>>(new Set())
   const refresh = useCallback(async (): Promise<void> => {
     const version = ++generation.current
-    const [value, cloudResult] = await Promise.all([
+    const [value, cloudResult, launcherResult] = await Promise.all([
       adapter.read(pageRef.current === 'devices'),
       desktopCloud()
         .read()
+        .catch(() => null),
+      desktopLauncher()
+        .list()
         .catch(() => null),
     ])
     if (version === generation.current) {
       if (cloudResult?.status === 'success') {
         setCloudSnapshot(cloudResult.value)
+      }
+      if (launcherResult?.status === 'success') {
+        setLaunchers(launcherResult.value)
       }
       const previous = snapshotRef.current
       // 打开应用时已有的任务不算刚开始，不切页面。
@@ -608,6 +618,40 @@ export function DesktopApp({
         await saveGame({ ...game, rootId: result.directory.rootId })
         refreshRootLatestModified()
       }
+    })
+  }
+  function chooseExecutable(targetGameId: string): void {
+    run(async () => {
+      const selected = unwrap(await desktopLauncher().choose(targetGameId))
+      if (selected === null) {
+        return
+      }
+      setLaunchers((previous) => ({ ...previous, [targetGameId]: selected }))
+      appMessage.show({ type: 'success', content: t('game.executableSaved'), slot: 'launcher' })
+    })
+  }
+  function saveExecutable(targetGameId: string, executablePath: string): void {
+    run(async () => {
+      const saved = unwrap(await desktopLauncher().set(targetGameId, executablePath))
+      setLaunchers((previous) => ({ ...previous, [targetGameId]: saved }))
+      appMessage.show({ type: 'success', content: t('game.executableSaved'), slot: 'launcher' })
+    })
+  }
+  function clearExecutable(targetGameId: string): void {
+    run(async () => {
+      const next = unwrap(await desktopLauncher().clear(targetGameId))
+      setLaunchers(next)
+      appMessage.show({ type: 'success', content: t('game.executableCleared'), slot: 'launcher' })
+    })
+  }
+  function launchGame(targetGame: LibraryGame): void {
+    run(async () => {
+      unwrap(await desktopLauncher().launch(targetGame.id))
+      appMessage.show({
+        type: 'success',
+        content: t('game.launched', { name: targetGame.name }),
+        slot: 'launcher',
+      })
     })
   }
   async function savePoster(
@@ -1099,11 +1143,13 @@ export function DesktopApp({
       <GamesPage
         games={sortGamesForLibrary(config.games, rootLatestModified)}
         posterUrls={posterUrls}
+        launchers={launchers}
         online={online}
         task={stripTask}
         hasImportableGames={Boolean(importable.length)}
         isDisabled={isDisabled}
         onOpenGame={openGame}
+        onLaunchGame={launchGame}
         onOpenImport={() => {
           setImportKey('')
           setIsImportOpen(true)
@@ -1146,12 +1192,17 @@ export function DesktopApp({
         cloudServers={cloudSnapshot.servers}
         cloudBindings={cloudSnapshot.bindings.filter((item) => item.localGameId === game.id)}
         localRoot={localRoot}
+        executablePath={launchers[game.id] ?? null}
         posterUrl={posterUrls.get(game.id) ?? null}
         coverIndex={config.games.indexOf(game)}
         isDisabled={isDisabled}
         isActive={isActive}
         onRename={renameGame}
         onChooseDirectory={chooseDirectory}
+        onChooseExecutable={() => chooseExecutable(game.id)}
+        onSaveExecutable={(pathValue) => saveExecutable(game.id, pathValue)}
+        onClearExecutable={() => clearExecutable(game.id)}
+        onLaunchGame={() => launchGame(game)}
         onSearchPoster={() => setIsPosterSearchOpen(true)}
         onPickPoster={pickLocalPoster}
         onRemovePoster={removePoster}
@@ -1374,6 +1425,36 @@ export function DesktopApp({
         gameName={game?.name ?? null}
         onClose={() => setIsGameActionDialogOpen(false)}
       >
+        {game ? (
+          <div className="game-launcher-actions">
+            {launchers[game.id] ? (
+              <Button
+                type="primary"
+                block
+                icon={<CaretRightOutlined />}
+                disabled={isDisabled}
+                onClick={() => {
+                  setIsGameActionDialogOpen(false)
+                  launchGame(game)
+                }}
+              >
+                {t('game.launch')}
+              </Button>
+            ) : (
+              <Button
+                block
+                icon={<FolderOpenOutlined />}
+                disabled={isDisabled}
+                onClick={() => {
+                  setIsGameActionDialogOpen(false)
+                  chooseExecutable(game.id)
+                }}
+              >
+                {t('game.chooseExecutable')}
+              </Button>
+            )}
+          </div>
+        ) : null}
         <GameActions
           caption={`${localRoot?.displayName ?? t('game.noFolder')} · ${t('game.linkCount', { count: game?.links.length ?? 0 })}`}
           isRemoveDisabled={isActive}

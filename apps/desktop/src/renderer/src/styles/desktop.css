@@ -783,6 +783,54 @@ body {
 .library-game-card {
   position: relative;
 }
+.library-game-card-launch-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  pointer-events: none;
+}
+.library-game-card-launch.ant-btn.ant-btn-circle {
+  width: 52px;
+  height: 52px;
+  min-width: 52px;
+  pointer-events: auto;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.library-game-card-launch.ant-btn.ant-btn-circle .anticon {
+  font-size: 24px;
+  margin-inline-start: 2px;
+}
+.library-game-card-launch.ant-btn.ant-btn-circle:not(:disabled):hover {
+  transform: scale(1.06);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.38);
+}
+.game-launcher-actions {
+  margin-bottom: 12px;
+}
+.game-launcher-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.game-launcher-settings-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.game-launcher-empty {
+  color: var(--ss-muted);
+  font-size: 12px;
+}
 .library-game-card-unassigned {
   position: absolute;
   top: 8px;

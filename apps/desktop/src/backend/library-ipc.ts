@@ -15,6 +15,7 @@ export function registerLibraryIpc(
   ipc: ChannelRegistry,
   library: DesktopLibrary,
   service: DesktopHttpService,
+  onGamesChanged?: (gameIds: ReadonlySet<string>) => Promise<void>,
 ): () => void {
   for (const [action, channel] of Object.entries(LIBRARY_CHANNELS)) {
     ipc.handle(channel, async (...args: unknown[]) => {
@@ -45,6 +46,9 @@ export function registerLibraryIpc(
             )
           }
           await library.saveGames(value.games as readonly LibraryGame[])
+          if (onGamesChanged) {
+            await onGamesChanged(new Set(library.snapshot().config.games.map((game) => game.id)))
+          }
         } else if (action === 'device') {
           if (
             !('id' in value) ||

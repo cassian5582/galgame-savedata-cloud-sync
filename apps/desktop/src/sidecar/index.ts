@@ -172,8 +172,18 @@ startBackend({
       }
       return value
     },
+    chooseExecutableFile: async (title) => {
+      const value = await requestHost({ method: 'chooseExecutableFile', params: { title } })
+      if (value !== null && typeof value !== 'string') {
+        throw new Error('The host returned an invalid executable path.')
+      }
+      return value
+    },
     openPath: async (path) => {
       await requestHost({ method: 'openPath', params: { path } })
+    },
+    launchExecutable: async (path) => {
+      await requestHost({ method: 'launchExecutable', params: { path } })
     },
     setTheme: (theme) => {
       requestHost({ method: 'setTheme', params: { theme } }).catch((error: unknown) => {

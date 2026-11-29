@@ -42,8 +42,12 @@ pub enum HostRequest {
     ChooseDirectory { title: String },
     /// 打开只列出 JPEG、PNG、WebP 和 GIF 的文件选择器；应答选中文件的绝对路径，取消时应答 null。
     ChooseImageFile { title: String },
+    /// 打开用于选取游戏可执行文件或 `.app` 应用包的选择器；应答选中的绝对路径，取消时应答 null。
+    ChooseExecutableFile { title: String },
     /// 用系统文件管理器打开路径。
     OpenPath { path: String },
+    /// 脱离宿主进程启动指定的游戏可执行文件或应用包。
+    LaunchExecutable { path: String },
     /// 设置窗口和界面的明暗。
     SetTheme { theme: ThemePreference },
 }

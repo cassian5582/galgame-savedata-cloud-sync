@@ -4,6 +4,7 @@ import { createCloudBridge } from '../../../bridge/cloud-bridge.ts'
 import { createDataResetBridge } from '../../../bridge/data-reset-bridge.ts'
 import { createDialerBridge } from '../../../bridge/dialer-bridge.ts'
 import { createDirectoryBridge } from '../../../bridge/directory-bridge.ts'
+import { createLauncherBridge } from '../../../bridge/launcher-bridge.ts'
 import { createLibraryBridge } from '../../../bridge/library-bridge.ts'
 import { createPosterBridge } from '../../../bridge/poster-bridge.ts'
 import { createPreferencesBridge } from '../../../bridge/preferences-bridge.ts'
@@ -23,6 +24,7 @@ export function installDesktopBridges(): void {
     desktopSync: { value: createSyncBridge(callBackend) },
     desktopBackups: { value: createBackupBridge(callBackend) },
     desktopLibrary: { value: createLibraryBridge(callBackend) },
+    desktopLauncher: { value: createLauncherBridge(callBackend) },
     desktopDialer: { value: createDialerBridge(callBackend) },
     desktopService: { value: createServiceBridge(callBackend) },
     desktopDirectories: { value: createDirectoryBridge(callBackend) },

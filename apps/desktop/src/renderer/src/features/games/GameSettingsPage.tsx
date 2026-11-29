@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { Button, Card, Dropdown, Empty, Input, Modal, Select, Tag } from 'antd'
 import {
+  CaretRightOutlined,
   CloudDownloadOutlined,
   CloudServerOutlined,
   CloudUploadOutlined,
   EditOutlined,
+  FolderOpenOutlined,
   HistoryOutlined,
   MoreOutlined,
   PictureOutlined,
@@ -51,12 +53,17 @@ export function GameSettingsPage({
   cloudServers,
   cloudBindings,
   localRoot,
+  executablePath,
   posterUrl,
   coverIndex,
   isDisabled,
   isActive,
   onRename,
   onChooseDirectory,
+  onChooseExecutable,
+  onSaveExecutable,
+  onClearExecutable,
+  onLaunchGame,
   onSearchPoster,
   onPickPoster,
   onRemovePoster,
@@ -77,6 +84,8 @@ export function GameSettingsPage({
   readonly cloudServers: readonly CloudServerView[]
   readonly cloudBindings: readonly CloudGameBinding[]
   readonly localRoot: DirectoryReference | null
+  /** 已保存的本机可执行文件绝对路径；未配置时为 null。 */
+  readonly executablePath: string | null
   /** 封面图地址；没有封面或还没读出时为 null。 */
   readonly posterUrl: string | null
   /** 占位封面的配色序号，和游戏卡片一致。 */
@@ -85,6 +94,10 @@ export function GameSettingsPage({
   readonly isActive: boolean
   readonly onRename: (value: string) => void
   readonly onChooseDirectory: () => void
+  readonly onChooseExecutable: () => void
+  readonly onSaveExecutable: (value: string) => void
+  readonly onClearExecutable: () => void
+  readonly onLaunchGame: () => void
   readonly onSearchPoster: () => void
   readonly onPickPoster: () => void
   readonly onRemovePoster: () => void
@@ -116,6 +129,15 @@ ${game.name}`
     setName(game.name)
   }
   const [draft, setDraft] = useState<LinkDraft | null>(null)
+  const [executableDraft, setExecutableDraft] = useState(executablePath ?? '')
+  // 仅在已保存启动路径变化时重置输入草稿，校验失败时保留用户输入。
+  const savedExecutableKey = `${game.id}
+${executablePath ?? ''}`
+  const [syncedExecutableKey, setSyncedExecutableKey] = useState(savedExecutableKey)
+  if (syncedExecutableKey !== savedExecutableKey) {
+    setSyncedExecutableKey(savedExecutableKey)
+    setExecutableDraft(executablePath ?? '')
+  }
   const [isLinking, setIsLinking] = useState(false)
   const [isQuickServerPickerOpen, setIsQuickServerPickerOpen] = useState(false)
   const [quickServerId, setQuickServerId] = useState<string | null>(null)
@@ -178,6 +200,59 @@ ${game.name}`
             isLost={localRoot !== null && localRoot.authorization !== 'granted'}
             onChange={isLocked ? null : onChooseDirectory}
           />
+        </section>
+        <section>
+          <h3 className="group-title">{t('game.launcherSection')}</h3>
+          <div className="game-launcher-settings">
+            <Input
+              aria-label={t('game.launcherSection')}
+              placeholder={t('game.executablePlaceholder')}
+              value={executableDraft}
+              disabled={isDisabled}
+              onChange={(event) => setExecutableDraft(event.target.value)}
+              onPressEnter={() => onSaveExecutable(executableDraft)}
+            />
+            <div className="game-launcher-settings-actions">
+              <Button
+                size="small"
+                icon={<FolderOpenOutlined />}
+                disabled={isDisabled}
+                onClick={onChooseExecutable}
+              >
+                {executablePath ? t('game.changeExecutable') : t('game.chooseExecutable')}
+              </Button>
+              <Button
+                size="small"
+                type="primary"
+                disabled={
+                  isDisabled ||
+                  !executableDraft.trim() ||
+                  executableDraft.trim() === (executablePath ?? '')
+                }
+                onClick={() => onSaveExecutable(executableDraft)}
+              >
+                {t('game.saveExecutable')}
+              </Button>
+              {executablePath ? (
+                <>
+                  <Button
+                    size="small"
+                    icon={<CaretRightOutlined />}
+                    disabled={isDisabled}
+                    onClick={onLaunchGame}
+                  >
+                    {t('game.launch')}
+                  </Button>
+                  <Button size="small" danger disabled={isDisabled} onClick={onClearExecutable}>
+                    {t('game.clearExecutable')}
+                  </Button>
+                </>
+              ) : null}
+            </div>
+            {!executablePath ? (
+              <span className="game-launcher-empty">{t('game.noExecutable')}</span>
+            ) : null}
+          </div>
         </section>
         <section>
           <h3 className="group-title">{t('poster.section')}</h3>

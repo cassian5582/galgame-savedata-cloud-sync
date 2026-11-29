@@ -9,11 +9,13 @@ import { GameCard } from './GameCard.tsx'
 export function GamesPage({
   games,
   posterUrls,
+  launchers,
   online,
   task,
   hasImportableGames,
   isDisabled,
   onOpenGame,
+  onLaunchGame,
   onOpenImport,
   onAddGame,
   onOpenTasks,
@@ -21,11 +23,14 @@ export function GamesPage({
   readonly games: readonly LibraryGame[]
   /** 键是游戏 ID 的封面图地址；没有的游戏显示占位封面。 */
   readonly posterUrls: ReadonlyMap<string, string>
+  /** 按游戏 ID 索引的可执行文件路径映射。 */
+  readonly launchers: Readonly<Record<string, string>>
   readonly online: LibraryPeer | null
   readonly task: TaskStripInfo | null
   readonly hasImportableGames: boolean
   readonly isDisabled: boolean
   readonly onOpenGame: (game: LibraryGame) => void
+  readonly onLaunchGame: (game: LibraryGame) => void
   readonly onOpenImport: () => void
   readonly onAddGame: () => void
   readonly onOpenTasks: () => void
@@ -64,7 +69,9 @@ export function GamesPage({
               game={item}
               coverIndex={index}
               posterUrl={posterUrls.get(item.id) ?? null}
+              hasLauncher={Boolean(launchers[item.id])}
               onOpenGame={onOpenGame}
+              onLaunchGame={onLaunchGame}
             />
           ))}
         </div>
