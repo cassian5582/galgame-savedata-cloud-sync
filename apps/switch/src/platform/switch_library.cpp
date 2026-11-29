@@ -81,7 +81,10 @@ Result<std::vector<SwitchAccountInfo>> SwitchLibrary::ListAccounts() const {
   s32 actual_count = 0;
   const ::Result rc = ::accountListAllUsers(uids, ACC_USER_LIST_SIZE, &actual_count);
   if (R_FAILED(rc)) {
-    return Result<std::vector<SwitchAccountInfo>>::Err("ACCOUNT_ERROR", "枚举 Switch 用户列表失败");
+    char code[11] = {};
+    std::snprintf(code, sizeof(code), "0x%08X", static_cast<unsigned int>(rc));
+    return Result<std::vector<SwitchAccountInfo>>::Err(
+        "ACCOUNT_ERROR", std::string("枚举 Switch 用户列表失败，Result=") + code);
   }
 
   std::vector<SwitchAccountInfo> result;

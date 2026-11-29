@@ -20,7 +20,7 @@ tags: [模块状态, 开发进度]
 | --- | --- | --- | --- | --- | --- |
 | 桌面端云同步与 macOS 支持 | done | 维护者 | `apps/desktop/src/backend/`、`apps/desktop/src-tauri/`、`apps/desktop/scripts/`、`apps/desktop/src/renderer/src/features/cloud/` | 支持 Windows、Linux、macOS（`arm64` / `x64`）、自托管云同步与 SaveBridge 转换选择；Windows/Linux/macOS 图形界面交互及 `x64` CI 打包仍需实机/CI 验收 | 在目标桌面环境与 CI 补充界面交互和 `x64` 打包验收 |
 | Android 端云同步与游戏库 | done | 维护者 | `apps/mobile/` | 支持游戏规范化判重与目录修改时间排序、`CloudSync` 原生云客户端、SaveBridge 转换器选择及移动端云同步/云备份界面；Android Checkstyle、Gradle 单元测试、APK 构建与真机实测仍待完成 | 在 CI 完成 Gradle Checkstyle/单元测试/APK 构建，并在真机验收 |
-| Switch 大气层客户端 | done | 维护者 | `apps/switch/`、`.github/workflows/switch-build.yml` | 原生 C++17 `.nro` 客户端对接 REST v1（含多账号切换、SaveBridge 转换器管理/更新、云端备份清单/下载恢复/删除及手动 SD 卡备份轮换）；更新后的 `.nro` CI 交叉构建与真机读取存档/HTTPS 连接尚未运行验证 | 在 CI 验证 `.nro` 构建并在大气层真机验收 |
+| Switch 大气层客户端 | done | 维护者 | `apps/switch/`、`.github/workflows/switch-build.yml` | 原生 C++17 `.nro` 客户端对接 REST v1；账号服务使用 `acc:u1`，扫描与备份按迭代深度构造相对路径；本地交叉构建、宿主平台与控制器测试通过，真机账号与游戏列表可读；主机时钟须满足 HTTPS 证书有效期 | 在 CI 复验构建，并在大气层真机单独验收真实写入、云端同步与恢复 |
 
 ## 2. 状态说明
 

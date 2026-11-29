@@ -1,3 +1,4 @@
+#include <cstdio>
 #include <iostream>
 #include <memory>
 
@@ -23,7 +24,9 @@ class SwitchServicesGuard {
   SwitchServicesGuard() {
     socket_ready_ = R_SUCCEEDED(::socketInitializeDefault());
     curl_ready_ = (curl_global_init(CURL_GLOBAL_DEFAULT) == 0);
-    account_ready_ = R_SUCCEEDED(::accountInitialize(AccountServiceType_Application));
+    // Homebrew 读取本机账号使用系统服务，避免 acc:u0 对当前应用身份的登记要求。
+    account_result_ = ::accountInitialize(AccountServiceType_System);
+    account_ready_ = R_SUCCEEDED(account_result_);
     ns_ready_ = R_SUCCEEDED(::nsInitialize());
     pl_ready_ = R_SUCCEEDED(::plInitialize(PlServiceType_User));
   }
@@ -49,7 +52,18 @@ class SwitchServicesGuard {
   SwitchServicesGuard(const SwitchServicesGuard&) = delete;
   SwitchServicesGuard& operator=(const SwitchServicesGuard&) = delete;
 
+  /** @brief 返回系统账号服务的初始化结果，失败时包含 Horizon 错误码。 */
+  [[nodiscard]] Result<void> CheckAccountService() const {
+    if (account_ready_) {
+      return Result<void>::Ok();
+    }
+    char code[11] = {};
+    std::snprintf(code, sizeof(code), "0x%08X", static_cast<unsigned int>(account_result_));
+    return Result<void>::Err("ACCOUNT_ERROR", std::string("初始化账号服务 acc:u1 失败，Result=") + code);
+  }
+
  private:
+  ::Result account_result_ = 0;
   bool socket_ready_ = false;
   bool curl_ready_ = false;
   bool account_ready_ = false;
@@ -68,8 +82,21 @@ int main() {
   savedata_sync::sw::SwitchLibrary library;
 
   savedata_sync::sw::AppEnvironment env;
-  env.list_accounts = [&library]() { return library.ListAccounts(); };
-  env.select_account = [&library]() { return library.SelectDefaultAccount(); };
+  env.list_accounts = [&library, &services_guard]() {
+    auto ready = services_guard.CheckAccountService();
+    if (!ready.IsOk()) {
+      return savedata_sync::sw::Result<std::vector<savedata_sync::sw::SwitchAccountInfo>>::Err(
+          ready.Error());
+    }
+    return library.ListAccounts();
+  };
+  env.select_account = [&library, &services_guard]() {
+    auto ready = services_guard.CheckAccountService();
+    if (!ready.IsOk()) {
+      return savedata_sync::sw::Result<savedata_sync::sw::SwitchAccountInfo>::Err(ready.Error());
+    }
+    return library.SelectDefaultAccount();
+  };
   env.list_titles = [&library](const std::map<std::string, std::string>& aliases) {
     return library.ListInstalledTitles(aliases);
   };

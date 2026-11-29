@@ -29,6 +29,8 @@ tags: [Switch, 大气层, libnx, 云同步]
 
 源码遵循 C++17 与本项目代码约定，严格区分无平台依赖的核心层与 `libnx` 平台层：
 
+账号服务使用 `AccountServiceType_System`（`acc:u1`），避免 `acc:u0` 初始化对当前应用身份的登记要求。初始化失败会经平台回调传给控制器，账号初始化和用户枚举失败均保留 Horizon Result 错误码。账号读取失败会中止启动，界面此时的“云端未连接”表示云端检查尚未执行。
+
 ```text
 apps/switch/
 ├── Makefile                        # devkitA64 + libnx 构建 .nro 的入口（CI 与本地容器使用）
@@ -75,7 +77,7 @@ sdmc:/
 每次针对选定游戏执行同步时按如下安全顺序执行：
 
 1. **枚举与解析名称**：优先查询 `titleAliases[titleId]`，未配置时取游戏标题，经规范化规则与云端 `/api/v1/games` 匹配或准备新建。
-2. **只读挂载并扫描**：调用 `fsdevMountSaveData("save", titleId, uid)` 只读扫描 `save:/` 全部普通文件（跳过 `.nomedia` 与不可移植路径），读取文件大小并流式计算 SHA-256，生成当前扫描快照；对比完成前先卸载或保持只读操作。
+2. **只读挂载并扫描**：调用 `fsdevMountSaveData("save", titleId, uid)` 只读扫描 `save:/` 全部普通文件（跳过 `.nomedia` 与不可移植路径），读取文件大小并流式计算 SHA-256，生成当前扫描快照；对比完成前先卸载或保持只读操作。扫描与备份复制使用目录迭代深度与条目名称维护相对路径段，避免设备前缀和真实路径解析差异；保留符号链接过滤和路径段校验。
 3. **本机 → 云端（上传）**：
    - 将当前文件清单（大小、SHA-256、`modifiedAt`）与本地/云端对照，发起 `POST /api/v1/games/{gameId}/transactions`；
    - 分文件 `PUT` 上传差异文件，`POST .../commit` 提交（服务端自动先备份当前云端版本并递增 `revision`）；
@@ -98,4 +100,5 @@ sdmc:/
   - GitHub Actions（`.github/workflows/switch-build.yml`）：使用官方 `devkitpro/devkita64` 容器编译生成 `galgame-cloud-sync.nro` 并上传 Artifact，验证 `libnx` 链接与构建无误。
   - 本地交叉编译已通过：使用 devkitA64 GCC 16.1.0、libnx 4.12.0 与对应 portlibs，在 Windows 上生成 AArch64 ELF，并封装包含 NACP 应用信息和默认图标的 `galgame-cloud-sync.nro`；NRO 文件头与资源边界校验通过。独立 SDK 和本地构建脚本位于被 Git 忽略的 `.reports/`。
   - Windows 宿主机核心、平台、界面控制器与跨语言互通测试均通过；MinGW 编译时需设置 `-D_POSIX_THREAD_SAFE_FUNCTIONS=200809L`，启用 `gmtime_r` 声明。
-- **真机未测缺口**：当前开发环境无已破解 Switch 真机与 Horizon OS 运行环境，涉及 `account` / `ns` 游戏列表读取、`fsdevMountSaveData` / `fsdevCommitDevice`、真实 `libcurl` HTTPS 连接与手柄界面实操的验收待维护者在大气层真机补充。
+- **发布打包**：当前 Switch 应用信息 NACP 的版本为 `1.0.0`；本地发布构建使用 `-O2 -DNDEBUG` 并移除 ELF 调试符号，产物不包含临时构建时间日志。重新打包同版修复不会创建或移动 Git tag。
+- **真机验证**：`acc:u1` 账号读取、`ns` 游戏列表读取与列表手柄导航可用，存档相对路径故障通过迭代深度路径实现处理。HTTPS 服务入口健康检查和证书验证通过；主机时间必须处于证书有效期内，时间偏差会导致 TLS 校验失败。宿主平台回归覆盖根级、多层及同级文件的扫描、保护备份与源文件保留；真实存档写入提交、云端同步和恢复操作仍需单独验收。

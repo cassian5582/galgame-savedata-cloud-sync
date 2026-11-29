@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -99,6 +100,43 @@ void TestSaveScanAndLimits() {
   const auto limit_res = ScanSaveDirectory(overflow_dir.string());
   assert(!limit_res.IsOk());
   assert(limit_res.Error().code == "LIMIT_EXCEEDED");
+}
+
+void TestSaveScanAndBackupWithTrailingSlash() {
+  TempDirGuard temp("scan_backup_paths");
+  const fs::path save_dir = temp.Path() / "save";
+  const fs::path backups_dir = temp.Path() / "backups";
+  const std::string title_id_hex = "0100AABBCCDDEEFF";
+  WriteBinaryFile(save_dir / "savedata000", "save-body");
+  WriteBinaryFile(save_dir / "sub" / "savedata001", "nested-body");
+  WriteBinaryFile(save_dir / "sub" / "deep" / "savedata002", "deep-body");
+  WriteBinaryFile(save_dir / "other" / "savedata003", "sibling-body");
+
+  const std::string root = save_dir.generic_string() + "/";
+  const auto scan = ScanSaveDirectory(root);
+  assert(scan.IsOk());
+  assert(scan.Value().size() == 7);
+  std::map<std::string, std::string> hashes;
+  for (const auto& entry : scan.Value()) {
+    if (!entry.is_directory) {
+      hashes.emplace(JoinRelativePath(entry.path), entry.sha256);
+    }
+  }
+  assert(hashes.at("savedata000") == ComputeSha256Hex("save-body"));
+  assert(hashes.at("sub/savedata001") == ComputeSha256Hex("nested-body"));
+  assert(hashes.at("sub/deep/savedata002") == ComputeSha256Hex("deep-body"));
+  assert(hashes.at("other/savedata003") == ComputeSha256Hex("sibling-body"));
+
+  const auto backup =
+      CreateProtectiveBackup(root, backups_dir.string(), title_id_hex, "20261129_020001");
+  assert(backup.IsOk());
+  assert(backup.Value().file_count == 4);
+  const fs::path backup_dir(backup.Value().full_path);
+  assert(ReadBinaryFile(backup_dir / "savedata000") == "save-body");
+  assert(ReadBinaryFile(backup_dir / "sub" / "savedata001") == "nested-body");
+  assert(ReadBinaryFile(backup_dir / "sub" / "deep" / "savedata002") == "deep-body");
+  assert(ReadBinaryFile(backup_dir / "other" / "savedata003") == "sibling-body");
+  assert(ReadBinaryFile(save_dir / "savedata000") == "save-body");
 }
 
 void TestApplyStagedDownloadSafetyAndBackup() {
@@ -311,6 +349,7 @@ void TestDeleteAndRotateLocalBackups() {
 
 int main() {
   savedata_sync::sw::TestSaveScanAndLimits();
+  savedata_sync::sw::TestSaveScanAndBackupWithTrailingSlash();
   savedata_sync::sw::TestApplyStagedDownloadSafetyAndBackup();
   savedata_sync::sw::TestRestoreLocalBackup();
   savedata_sync::sw::TestConfigAndStatePersistence();

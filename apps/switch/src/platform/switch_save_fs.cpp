@@ -20,16 +20,11 @@ namespace {
 
 namespace fs = std::filesystem;
 
-std::vector<std::string> ExtractSegments(const fs::path& rel_path) {
-  std::vector<std::string> segments;
-  for (const auto& part : rel_path) {
-    const std::string s = part.string();
-    if (s.empty() || s == ".") {
-      continue;
-    }
-    segments.push_back(s);
-  }
-  return segments;
+void UpdateRelativeSegments(const fs::recursive_directory_iterator& it,
+                            std::vector<std::string>& segments) {
+  // 按迭代深度保留父目录，避免依赖 save:/ 设备前缀的路径解析规则。
+  segments.resize(static_cast<std::size_t>(it.depth()) + 1);
+  segments.back() = it->path().filename().string();
 }
 
 fs::path ResolveUnderRoot(const std::string& root_dir, const std::vector<std::string>& segments) {
@@ -83,6 +78,7 @@ Result<std::pair<std::size_t, std::uint64_t>> CopyTreeContents(const fs::path& s
 
   std::size_t file_count = 0;
   std::uint64_t total_bytes = 0;
+  std::vector<std::string> segments;
   fs::recursive_directory_iterator it(src_root, fs::directory_options::skip_permission_denied, ec);
   if (ec) {
     return Result<std::pair<std::size_t, std::uint64_t>>::Err(
@@ -94,17 +90,12 @@ Result<std::pair<std::size_t, std::uint64_t>> CopyTreeContents(const fs::path& s
       return Result<std::pair<std::size_t, std::uint64_t>>::Err(
           "IO_ERROR", "读取目录项失败: " + src_root.string());
     }
+    UpdateRelativeSegments(it, segments);
     const fs::file_status st = it->symlink_status(ec);
     if (ec || fs::is_symlink(st)) {
       continue;
     }
 
-    const fs::path rel = fs::relative(it->path(), src_root, ec);
-    if (ec) {
-      return Result<std::pair<std::size_t, std::uint64_t>>::Err(
-          "IO_ERROR", "计算相对路径失败: " + it->path().string());
-    }
-    const std::vector<std::string> segments = ExtractSegments(rel);
     if (!IsSafeRelativePath(segments)) {
       if (fs::is_directory(st)) {
         it.disable_recursion_pending();
@@ -255,6 +246,7 @@ Result<std::vector<FileEntry>> ScanSaveDirectory(const std::string& root_dir) {
 
   std::vector<FileEntry> entries;
   std::uint64_t total_bytes = 0;
+  std::vector<std::string> segments;
 
   fs::recursive_directory_iterator it(root_path, fs::directory_options::skip_permission_denied, ec);
   if (ec) {
@@ -266,17 +258,12 @@ Result<std::vector<FileEntry>> ScanSaveDirectory(const std::string& root_dir) {
       return Result<std::vector<FileEntry>>::Err("IO_ERROR", "遍历存档目录时发生错误: " + root_dir);
     }
 
+    UpdateRelativeSegments(it, segments);
     const fs::file_status st = it->symlink_status(ec);
     if (ec || fs::is_symlink(st)) {
       continue;
     }
 
-    const fs::path rel = fs::relative(it->path(), root_path, ec);
-    if (ec) {
-      return Result<std::vector<FileEntry>>::Err("IO_ERROR",
-                                                 "计算存档相对路径失败: " + it->path().string());
-    }
-    std::vector<std::string> segments = ExtractSegments(rel);
     if (!IsSafeRelativePath(segments)) {
       if (fs::is_directory(st)) {
         it.disable_recursion_pending();
@@ -290,7 +277,7 @@ Result<std::vector<FileEntry>> ScanSaveDirectory(const std::string& root_dir) {
 
     if (fs::is_directory(st)) {
       FileEntry dir_entry;
-      dir_entry.path = std::move(segments);
+      dir_entry.path = segments;
       dir_entry.is_directory = true;
       entries.push_back(std::move(dir_entry));
       continue;
@@ -312,7 +299,7 @@ Result<std::vector<FileEntry>> ScanSaveDirectory(const std::string& root_dir) {
       }
 
       FileEntry file_entry;
-      file_entry.path = std::move(segments);
+      file_entry.path = segments;
       file_entry.is_directory = false;
       file_entry.size_bytes = size_bytes;
       file_entry.sha256 = std::move(sha_res).TakeValue();
