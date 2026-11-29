@@ -35,6 +35,38 @@ std::string FormatConversionSummary(const CloudConversionOutcome& conv) {
   return "源存档已上传，但 " + conv.target_platform + " 端转换失败: " + detail;
 }
 
+Result<void> OrganizeStagedTree(const std::string& staged_tree_dir,
+                                const std::vector<std::string>& staged_paths,
+                                const std::vector<std::vector<std::string>>& paths) {
+  if (staged_paths.size() != paths.size()) {
+    return Result<void>::Err("STAGED_COUNT_MISMATCH", "暂存文件数量与下载列表不一致");
+  }
+  std::error_code ec;
+  std::filesystem::create_directories(staged_tree_dir, ec);
+  if (ec) {
+    return Result<void>::Err("IO_ERROR", "创建暂存目录树失败: " + staged_tree_dir);
+  }
+  for (std::size_t i = 0; i < paths.size(); ++i) {
+    if (!IsSafeRelativePath(paths[i])) {
+      return Result<void>::Err("INVALID_PATH", "暂存文件路径包含非法路径段");
+    }
+    std::filesystem::path target(staged_tree_dir);
+    for (const auto& seg : paths[i]) {
+      target /= seg;
+    }
+    if (target.has_parent_path()) {
+      std::filesystem::create_directories(target.parent_path(), ec);
+    }
+    if (!ec) {
+      std::filesystem::rename(staged_paths[i], target, ec);
+    }
+    if (ec) {
+      return Result<void>::Err("IO_ERROR", "整理下载暂存文件失败: " + target.string());
+    }
+  }
+  return Result<void>::Ok();
+}
+
 }  // namespace
 
 std::vector<MatchedGameItem> BuildMatchedGameList(
@@ -146,11 +178,43 @@ void AppController::OpenConfirm(PendingActionKind action,
   screen_ = UiScreen::kConfirmAction;
 }
 
+void AppController::AlignConverterSelection() {
+  selected_converter_index_ = 0;
+  const MatchedGameItem* selected = SelectedGame();
+  if (selected == nullptr || !selected->cloud_game.has_value() ||
+      !selected->cloud_game->converter_id.has_value() || !converter_catalog_.has_value()) {
+    return;
+  }
+  const std::string& target = *selected->cloud_game->converter_id;
+  for (std::size_t i = 0; i < converter_catalog_->converters.size(); ++i) {
+    if (converter_catalog_->converters[i].id == target) {
+      selected_converter_index_ = i + 1;
+      return;
+    }
+  }
+}
+
+void AppController::RotateLocalBackupsBestEffort(const std::string& title_id_hex) {
+  if (!config_.has_value()) {
+    return;
+  }
+  auto rot_res =
+      RotateLocalBackups(env_.backups_root, title_id_hex, config_->local_backup_keep_count);
+  if (rot_res.IsOk() && rot_res.Value() > 0) {
+    AppendLog("已自动清理 " + std::to_string(rot_res.Value()) + " 份过期 SD 卡备份");
+  }
+}
+
 Result<void> AppController::Initialize() {
   is_cloud_connected_ = false;
   health_.reset();
   inspection_.reset();
+  inspected_backup_.reset();
+  converter_catalog_.reset();
   matched_games_.clear();
+  accounts_.clear();
+  account_.reset();
+  selected_account_index_ = 0;
 
   auto cfg_res = LoadConfigFile(env_.config_path);
   if (!cfg_res.IsOk()) {
@@ -166,13 +230,39 @@ Result<void> AppController::Initialize() {
   }
   state_ = std::move(state_res).TakeValue();
 
+  if (env_.list_accounts) {
+    auto list_res = env_.list_accounts();
+    if (list_res.IsOk()) {
+      accounts_ = std::move(list_res).TakeValue();
+    }
+  }
+
   if (env_.select_account) {
     auto acc_res = env_.select_account();
-    if (!acc_res.IsOk()) {
+    if (!acc_res.IsOk() && accounts_.empty()) {
       AppendLog("读取 Switch 账号失败: " + acc_res.Error().message);
       return Result<void>::Err(acc_res.Error());
     }
-    account_ = std::move(acc_res).TakeValue();
+    if (acc_res.IsOk()) {
+      account_ = std::move(acc_res).TakeValue();
+      bool matched = false;
+      for (std::size_t i = 0; i < accounts_.size(); ++i) {
+        if (accounts_[i].uid == account_->uid) {
+          selected_account_index_ = i;
+          matched = true;
+          break;
+        }
+      }
+      if (!matched) {
+        accounts_.push_back(*account_);
+        selected_account_index_ = accounts_.size() - 1;
+      }
+    }
+  }
+
+  if (!account_.has_value() && !accounts_.empty()) {
+    selected_account_index_ = 0;
+    account_ = accounts_.front();
   }
 
   if (!env_.create_transport) {
@@ -213,6 +303,10 @@ Result<void> AppController::RefreshCloudAndLibrary() {
       if (games_res.IsOk()) {
         cloud_games = std::move(games_res).TakeValue();
         is_cloud_connected_ = true;
+        auto conv_res = client_->ListConverters();
+        if (conv_res.IsOk()) {
+          converter_catalog_ = std::move(conv_res).TakeValue();
+        }
       } else {
         is_cloud_connected_ = false;
         AppendLog("获取云端游戏列表失败: " + games_res.Error().message);
@@ -238,6 +332,7 @@ Result<void> AppController::RefreshCloudAndLibrary() {
       }
     }
   }
+  AlignConverterSelection();
 
   if (is_cloud_connected_) {
     AppendLog("已同步列表: 本机 " + std::to_string(local_titles.size()) + " 款，云端 " +
@@ -248,21 +343,84 @@ Result<void> AppController::RefreshCloudAndLibrary() {
              : Result<void>::Err("CLOUD_UNREACHABLE", status_message_);
 }
 
+Result<void> AppController::RefreshConverters() {
+  if (!client_) {
+    return Result<void>::Err("NOT_READY", "云同步客户端尚未就绪");
+  }
+  auto res = client_->ListConverters();
+  if (!res.IsOk()) {
+    AppendLog("读取云端转换工具列表失败: " + res.Error().message);
+    return Result<void>::Err(res.Error());
+  }
+  converter_catalog_ = std::move(res).TakeValue();
+  AlignConverterSelection();
+  AppendLog("已加载 " + std::to_string(converter_catalog_->converters.size()) + " 个存档转换工具");
+  return Result<void>::Ok();
+}
+
+Result<void> AppController::ExecuteUpdateConverters() {
+  if (!client_) {
+    return Result<void>::Err("NOT_READY", "云同步客户端尚未就绪");
+  }
+  auto res = client_->UpdateConverters();
+  if (!res.IsOk()) {
+    AppendLog("更新云端转换工具失败: " + res.Error().message);
+    return Result<void>::Err(res.Error());
+  }
+  converter_catalog_ = std::move(res).TakeValue();
+  AlignConverterSelection();
+  AppendLog("已更新服务端转换工具库，当前共 " +
+            std::to_string(converter_catalog_->converters.size()) + " 个工具");
+  return Result<void>::Ok();
+}
+
+Result<void> AppController::ExecuteSetGameConverter(const std::optional<std::string>& converter_id) {
+  const MatchedGameItem* selected = SelectedGame();
+  if (selected == nullptr || !selected->cloud_game.has_value() || !client_) {
+    return Result<void>::Err("NO_SELECTION", "请先关联或创建云端游戏目录");
+  }
+  auto res = client_->SetGameConverter(selected->cloud_game->game_id, converter_id);
+  if (!res.IsOk()) {
+    AppendLog("设置存档转换工具失败: " + res.Error().message);
+    return Result<void>::Err(res.Error());
+  }
+  AppendLog(converter_id.has_value() ? ("已开启存档转换: " + *converter_id) : "已关闭存档转换");
+  (void)RefreshCloudAndLibrary();
+  (void)InspectSelectedGame();
+  return Result<void>::Ok();
+}
+
+Result<void> AppController::SwitchAccount(std::size_t index) {
+  if (index >= accounts_.size()) {
+    return Result<void>::Err("INVALID_INDEX", "选中的 Switch 账号索引越界");
+  }
+  selected_account_index_ = index;
+  account_ = accounts_[index];
+  inspection_.reset();
+  inspected_backup_.reset();
+  AppendLog("已切换 Switch 账号: " + account_->nickname);
+  return Result<void>::Ok();
+}
+
+Result<void> AppController::CycleNextAccount() {
+  if (accounts_.size() <= 1) {
+    AppendLog("当前仅检测到 1 个 Switch 账号");
+    return Result<void>::Err("SINGLE_ACCOUNT", "当前仅有一个可用账号");
+  }
+  return SwitchAccount((selected_account_index_ + 1) % accounts_.size());
+}
+
 Result<void> AppController::InspectSelectedGame() {
   const MatchedGameItem* selected = SelectedGame();
   if (selected == nullptr) {
     return Result<void>::Err("NO_SELECTION", "当前列表为空");
   }
-  if (!selected->local_title.has_value()) {
-    AppendLog("该游戏仅在云端存在，Switch 本机尚未安装");
-    return Result<void>::Err("LOCAL_NOT_INSTALLED", "本机未安装该游戏");
-  }
-  if (!account_.has_value() || !env_.mount_save) {
-    return Result<void>::Err("NO_ACCOUNT", "缺少可用账号或存档挂载器");
-  }
 
   GameInspection insp;
-  {
+  if (selected->local_title.has_value()) {
+    if (!account_.has_value() || !env_.mount_save) {
+      return Result<void>::Err("NO_ACCOUNT", "缺少可用账号或存档挂载器");
+    }
     auto mount_res = env_.mount_save(selected->local_title->title_id, account_->uid);
     if (!mount_res.IsOk()) {
       AppendLog("挂载 save:/ 失败: " + mount_res.Error().message);
@@ -274,12 +432,12 @@ Result<void> AppController::InspectSelectedGame() {
       return Result<void>::Err(scan_res.Error());
     }
     insp.local_entries = std::move(scan_res).TakeValue();
-  }
 
-  auto local_backups_res =
-      ListLocalBackups(env_.backups_root, selected->local_title->title_id_hex);
-  if (local_backups_res.IsOk()) {
-    insp.local_backups = std::move(local_backups_res).TakeValue();
+    auto local_backups_res =
+        ListLocalBackups(env_.backups_root, selected->local_title->title_id_hex);
+    if (local_backups_res.IsOk()) {
+      insp.local_backups = std::move(local_backups_res).TakeValue();
+    }
   }
 
   std::optional<GameSyncRecord> cached;
@@ -296,27 +454,29 @@ Result<void> AppController::InspectSelectedGame() {
     }
     insp.remote_snapshot = std::move(snap_res).TakeValue();
 
-    auto up_res = BuildUploadPlan(insp.local_entries, *insp.remote_snapshot, cached,
-                                  should_delete_extras_);
-    if (!up_res.IsOk()) {
-      AppendLog("计算上传差异失败: " + up_res.Error().message);
-      return Result<void>::Err(up_res.Error());
-    }
-    insp.upload_plan = std::move(up_res).TakeValue();
+    if (selected->local_title.has_value()) {
+      auto up_res = BuildUploadPlan(insp.local_entries, *insp.remote_snapshot, cached,
+                                    should_delete_extras_);
+      if (!up_res.IsOk()) {
+        AppendLog("计算上传差异失败: " + up_res.Error().message);
+        return Result<void>::Err(up_res.Error());
+      }
+      insp.upload_plan = std::move(up_res).TakeValue();
 
-    auto down_res = BuildDownloadPlan(*insp.remote_snapshot, insp.local_entries, cached,
-                                      should_delete_extras_);
-    if (!down_res.IsOk()) {
-      AppendLog("计算下载差异失败: " + down_res.Error().message);
-      return Result<void>::Err(down_res.Error());
+      auto down_res = BuildDownloadPlan(*insp.remote_snapshot, insp.local_entries, cached,
+                                        should_delete_extras_);
+      if (!down_res.IsOk()) {
+        AppendLog("计算下载差异失败: " + down_res.Error().message);
+        return Result<void>::Err(down_res.Error());
+      }
+      insp.download_plan = std::move(down_res).TakeValue();
     }
-    insp.download_plan = std::move(down_res).TakeValue();
 
     auto cloud_backups_res = client_->ListBackups(selected->cloud_game->game_id);
     if (cloud_backups_res.IsOk()) {
       insp.cloud_backups = std::move(cloud_backups_res).TakeValue();
     }
-  } else {
+  } else if (selected->local_title.has_value()) {
     CloudSnapshot empty_remote;
     auto up_res = BuildUploadPlan(insp.local_entries, empty_remote, std::nullopt,
                                   should_delete_extras_);
@@ -327,7 +487,66 @@ Result<void> AppController::InspectSelectedGame() {
 
   inspection_ = std::move(insp);
   selected_backup_index_ = 0;
+  AlignConverterSelection();
   AppendLog("已检查存档: " + selected->display_name);
+  return Result<void>::Ok();
+}
+
+Result<void> AppController::InspectSelectedBackupManifest() {
+  const MatchedGameItem* selected = SelectedGame();
+  if (selected == nullptr || !inspection_.has_value()) {
+    return Result<void>::Err("NO_SELECTION", "尚未选择要检视的游戏");
+  }
+
+  BackupManifestView view;
+  if (is_viewing_cloud_backups_) {
+    if (!client_ || !selected->cloud_game.has_value() ||
+        selected_backup_index_ >= inspection_->cloud_backups.size()) {
+      return Result<void>::Err("INVALID_INDEX", "选中的云端备份无效");
+    }
+    const auto& summary = inspection_->cloud_backups[selected_backup_index_];
+    auto res = client_->GetBackupManifest(selected->cloud_game->game_id, summary.backup_id);
+    if (!res.IsOk()) {
+      AppendLog("读取云端备份清单失败: " + res.Error().message);
+      return Result<void>::Err(res.Error());
+    }
+    view.title = selected->display_name + " [云端备份]";
+    view.backup_id = res.Value().backup_id;
+    view.is_cloud = true;
+    for (const auto& f : res.Value().files) {
+      FileEntry entry;
+      entry.path = f.path;
+      entry.is_directory = false;
+      entry.size_bytes = f.size_bytes;
+      entry.modified_at = f.modified_at;
+      view.total_bytes += f.size_bytes;
+      view.files.push_back(std::move(entry));
+    }
+  } else {
+    if (!selected->local_title.has_value() ||
+        selected_backup_index_ >= inspection_->local_backups.size()) {
+      return Result<void>::Err("INVALID_INDEX", "选中的本地备份无效");
+    }
+    const auto& summary = inspection_->local_backups[selected_backup_index_];
+    auto scan_res = ScanSaveDirectory(summary.full_path);
+    if (!scan_res.IsOk()) {
+      AppendLog("扫描本地备份目录失败: " + scan_res.Error().message);
+      return Result<void>::Err(scan_res.Error());
+    }
+    view.title = selected->display_name + " [SD 卡备份]";
+    view.backup_id = summary.backup_id;
+    view.is_cloud = false;
+    for (auto& entry : scan_res.Value()) {
+      if (!entry.is_directory) {
+        view.total_bytes += entry.size_bytes;
+        view.files.push_back(entry);
+      }
+    }
+  }
+
+  inspected_backup_ = std::move(view);
+  backup_manifest_scroll_offset_ = 0;
+  screen_ = UiScreen::kBackupDetail;
   return Result<void>::Ok();
 }
 
@@ -383,8 +602,8 @@ Result<void> AppController::ExecuteUploadSelected() {
   }
   const SyncPlan plan = std::move(plan_res).TakeValue();
 
-  auto commit_res =
-      client_->UploadByPlan(cloud_game.game_id, snapshot.revision, true, guard.RootPath(), plan);
+  auto commit_res = client_->UploadByPlan(cloud_game.game_id, snapshot.revision,
+                                          should_backup_on_upload_, guard.RootPath(), plan);
   if (!commit_res.IsOk()) {
     AppendLog("上传失败: " + commit_res.Error().message);
     return Result<void>::Err(commit_res.Error());
@@ -467,36 +686,16 @@ Result<void> AppController::ExecuteDownloadSelected() {
     return Result<void>::Err(download_res.Error());
   }
   const auto& staged_paths = download_res.Value();
-  if (staged_paths.size() != plan.download_files.size()) {
-    CleanupDirectoryBestEffort(staging_dir);
-    AppendLog("下载暂存文件数量与计划不一致（未触碰 save:/）");
-    return Result<void>::Err("STAGED_COUNT_MISMATCH", "暂存文件数量与下载计划不一致");
+  std::vector<std::vector<std::string>> rel_paths;
+  rel_paths.reserve(plan.download_files.size());
+  for (const auto& item : plan.download_files) {
+    rel_paths.push_back(item.path);
   }
-  {
-    std::error_code ec;
-    std::filesystem::create_directories(staged_tree_dir, ec);
-    if (ec) {
-      CleanupDirectoryBestEffort(staging_dir);
-      AppendLog("创建暂存目录树失败（未触碰 save:/）");
-      return Result<void>::Err("IO_ERROR", "创建暂存目录树失败: " + staged_tree_dir);
-    }
-    for (std::size_t i = 0; i < plan.download_files.size(); ++i) {
-      std::filesystem::path target(staged_tree_dir);
-      for (const auto& seg : plan.download_files[i].path) {
-        target /= seg;
-      }
-      if (target.has_parent_path()) {
-        std::filesystem::create_directories(target.parent_path(), ec);
-      }
-      if (!ec) {
-        std::filesystem::rename(staged_paths[i], target, ec);
-      }
-      if (ec) {
-        CleanupDirectoryBestEffort(staging_dir);
-        AppendLog("整理下载暂存路径失败（未触碰 save:/）");
-        return Result<void>::Err("IO_ERROR", "整理下载暂存文件失败: " + target.string());
-      }
-    }
+  const auto organize_res = OrganizeStagedTree(staged_tree_dir, staged_paths, rel_paths);
+  if (!organize_res.IsOk()) {
+    CleanupDirectoryBestEffort(staging_dir);
+    AppendLog("整理下载暂存路径失败（未触碰 save:/）");
+    return organize_res;
   }
 
   std::vector<FileEntry> post_entries;
@@ -524,6 +723,7 @@ Result<void> AppController::ExecuteDownloadSelected() {
       post_entries = std::move(rescan_res).TakeValue();
     }
   }
+  RotateLocalBackupsBestEffort(local_title.title_id_hex);
 
   state_.games[norm_key] =
       BuildRecordFromEntries(cloud_game.game_id, snapshot.revision, post_entries);
@@ -536,6 +736,34 @@ Result<void> AppController::ExecuteDownloadSelected() {
   }
 
   (void)RefreshCloudAndLibrary();
+  (void)InspectSelectedGame();
+  return Result<void>::Ok();
+}
+
+Result<void> AppController::ExecuteManualLocalBackup() {
+  const MatchedGameItem* selected = SelectedGame();
+  if (selected == nullptr || !selected->local_title.has_value()) {
+    return Result<void>::Err("NO_SELECTION", "未选中可备份的本地游戏");
+  }
+  if (!account_.has_value() || !env_.mount_save) {
+    return Result<void>::Err("NO_ACCOUNT", "缺少可用账号或存档挂载器");
+  }
+
+  const SwitchTitleInfo local_title = *selected->local_title;
+  auto mount_res = env_.mount_save(local_title.title_id, account_->uid);
+  if (!mount_res.IsOk()) {
+    AppendLog("挂载 save:/ 失败: " + mount_res.Error().message);
+    return Result<void>::Err(mount_res.Error());
+  }
+  const std::string backup_id = MakeTimestampBackupId() + "_manual";
+  auto res = CreateProtectiveBackup(mount_res.Value().RootPath(), env_.backups_root,
+                                    local_title.title_id_hex, backup_id);
+  if (!res.IsOk()) {
+    AppendLog("创建手动 SD 卡备份失败: " + res.Error().message);
+    return Result<void>::Err(res.Error());
+  }
+  RotateLocalBackupsBestEffort(local_title.title_id_hex);
+  AppendLog("已创建手动 SD 卡备份: " + res.Value().backup_id);
   (void)InspectSelectedGame();
   return Result<void>::Ok();
 }
@@ -578,6 +806,7 @@ Result<void> AppController::ExecuteRestoreLocalBackup(std::size_t index) {
       post_entries = std::move(rescan_res).TakeValue();
     }
   }
+  RotateLocalBackupsBestEffort(local_title.title_id_hex);
 
   const std::string cloud_id =
       selected->cloud_game.has_value() ? selected->cloud_game->game_id : "";
@@ -585,6 +814,25 @@ Result<void> AppController::ExecuteRestoreLocalBackup(std::size_t index) {
   (void)SaveStateFile(env_.state_path, state_);
   AppendLog("已从 SD 卡备份恢复: " + backup.backup_id);
 
+  (void)InspectSelectedGame();
+  return Result<void>::Ok();
+}
+
+Result<void> AppController::ExecuteDeleteLocalBackup(std::size_t index) {
+  const MatchedGameItem* selected = SelectedGame();
+  if (selected == nullptr || !selected->local_title.has_value() || !inspection_.has_value()) {
+    return Result<void>::Err("NO_SELECTION", "未进入本地游戏检视状态");
+  }
+  if (index >= inspection_->local_backups.size()) {
+    return Result<void>::Err("INVALID_INDEX", "选中的本地备份索引越界");
+  }
+  const std::string backup_id = inspection_->local_backups[index].backup_id;
+  auto res = DeleteLocalBackup(env_.backups_root, selected->local_title->title_id_hex, backup_id);
+  if (!res.IsOk()) {
+    AppendLog("删除 SD 卡备份失败: " + res.Error().message);
+    return Result<void>::Err(res.Error());
+  }
+  AppendLog("已删除 SD 卡备份: " + backup_id);
   (void)InspectSelectedGame();
   return Result<void>::Ok();
 }
@@ -620,6 +868,149 @@ Result<void> AppController::ExecuteRestoreCloudBackup(std::size_t index) {
   return Result<void>::Ok();
 }
 
+Result<void> AppController::ExecuteDownloadCloudBackupToSwitch(std::size_t index) {
+  const MatchedGameItem* selected = SelectedGame();
+  if (selected == nullptr || !selected->local_title.has_value() ||
+      !selected->cloud_game.has_value() || !inspection_.has_value()) {
+    return Result<void>::Err("NO_SELECTION", "需要已安装本地游戏且关联云端备份才能恢复到本机");
+  }
+  if (!client_ || !account_.has_value() || !env_.mount_save) {
+    return Result<void>::Err("NOT_READY", "云同步客户端或账号尚未就绪");
+  }
+  if (index >= inspection_->cloud_backups.size()) {
+    return Result<void>::Err("INVALID_INDEX", "选中的云端备份索引越界");
+  }
+
+  const SwitchTitleInfo local_title = *selected->local_title;
+  const CloudGameSummary cloud_game = *selected->cloud_game;
+  const CloudBackupSummary backup = inspection_->cloud_backups[index];
+  const std::string norm_key = selected->normalized_key;
+
+  auto manifest_res = client_->GetBackupManifest(cloud_game.game_id, backup.backup_id);
+  if (!manifest_res.IsOk()) {
+    AppendLog("读取云端备份清单失败: " + manifest_res.Error().message);
+    return Result<void>::Err(manifest_res.Error());
+  }
+  const CloudBackupManifest& manifest = manifest_res.Value();
+
+  const std::string staging_dir = env_.staging_root + "/" + local_title.title_id_hex + "_bk";
+  const std::string staged_tree_dir = staging_dir + "/tree";
+  CleanupDirectoryBestEffort(staging_dir);
+
+  auto download_res = client_->DownloadBackupByManifest(
+      cloud_game.game_id, backup.backup_id, staging_dir, manifest);
+  if (!download_res.IsOk()) {
+    CleanupDirectoryBestEffort(staging_dir);
+    AppendLog("下载云端备份文件失败（未触碰 save:/）: " + download_res.Error().message);
+    return Result<void>::Err(download_res.Error());
+  }
+
+  std::vector<std::vector<std::string>> rel_paths;
+  rel_paths.reserve(manifest.files.size());
+  for (const auto& f : manifest.files) {
+    rel_paths.push_back(f.path);
+  }
+  const auto organize_res = OrganizeStagedTree(staged_tree_dir, download_res.Value(), rel_paths);
+  if (!organize_res.IsOk()) {
+    CleanupDirectoryBestEffort(staging_dir);
+    AppendLog("整理云端备份暂存路径失败（未触碰 save:/）");
+    return organize_res;
+  }
+
+  std::vector<FileEntry> post_entries;
+  {
+    auto mount_res = env_.mount_save(local_title.title_id, account_->uid);
+    if (!mount_res.IsOk()) {
+      CleanupDirectoryBestEffort(staging_dir);
+      AppendLog("写入前挂载 save:/ 失败: " + mount_res.Error().message);
+      return Result<void>::Err(mount_res.Error());
+    }
+    SaveMountGuard guard = std::move(mount_res).TakeValue();
+
+    const std::string pre_backup_id = MakeTimestampBackupId() + "_pre_cloud_restore";
+    auto restore_res = RestoreLocalBackupToSaveDir(
+        guard.RootPath(), staged_tree_dir, env_.backups_root, local_title.title_id_hex,
+        pre_backup_id, [&guard]() { return guard.Commit(); });
+    CleanupDirectoryBestEffort(staging_dir);
+    if (!restore_res.IsOk()) {
+      AppendLog("将云端备份写入 save:/ 失败: " + restore_res.Error().message);
+      return Result<void>::Err(restore_res.Error());
+    }
+
+    auto rescan_res = ScanSaveDirectory(guard.RootPath());
+    if (rescan_res.IsOk()) {
+      post_entries = std::move(rescan_res).TakeValue();
+    }
+  }
+  RotateLocalBackupsBestEffort(local_title.title_id_hex);
+
+  // 恢复旧版云端备份后本机不再与云端当前修订版相同，因此重置缓存版本为 0。
+  state_.games[norm_key] = BuildRecordFromEntries(cloud_game.game_id, 0, post_entries);
+  (void)SaveStateFile(env_.state_path, state_);
+  AppendLog("已下载云端备份覆盖 save:/（已保留 SD 卡写前备份）: " + backup.backup_id);
+
+  (void)InspectSelectedGame();
+  return Result<void>::Ok();
+}
+
+Result<void> AppController::ExecuteDeleteCloudBackup(std::size_t index) {
+  const MatchedGameItem* selected = SelectedGame();
+  if (selected == nullptr || !selected->cloud_game.has_value() || !inspection_.has_value() ||
+      !client_) {
+    return Result<void>::Err("NO_SELECTION", "当前游戏未关联云端备份");
+  }
+  if (index >= inspection_->cloud_backups.size()) {
+    return Result<void>::Err("INVALID_INDEX", "选中的云端备份索引越界");
+  }
+  const std::string backup_id = inspection_->cloud_backups[index].backup_id;
+  auto res = client_->DeleteBackup(selected->cloud_game->game_id, backup_id);
+  if (!res.IsOk()) {
+    AppendLog("删除云端备份失败: " + res.Error().message);
+    return Result<void>::Err(res.Error());
+  }
+  AppendLog("已删除云端备份: " + backup_id);
+  (void)InspectSelectedGame();
+  return Result<void>::Ok();
+}
+
+Result<void> AppController::ExecuteRenameCloudGame(const std::string& new_name) {
+  const MatchedGameItem* selected = SelectedGame();
+  if (selected == nullptr || !selected->cloud_game.has_value() || !client_) {
+    return Result<void>::Err("NO_SELECTION", "当前游戏未关联云端目录");
+  }
+  auto res = client_->RenameGame(selected->cloud_game->game_id, new_name);
+  if (!res.IsOk()) {
+    AppendLog("重命名云端游戏失败: " + res.Error().message);
+    return Result<void>::Err(res.Error());
+  }
+  AppendLog("已重命名云端游戏为: " + res.Value().name);
+  (void)RefreshCloudAndLibrary();
+  (void)InspectSelectedGame();
+  return Result<void>::Ok();
+}
+
+Result<void> AppController::ExecuteDeleteCloudGame() {
+  const MatchedGameItem* selected = SelectedGame();
+  if (selected == nullptr || !selected->cloud_game.has_value() || !client_) {
+    return Result<void>::Err("NO_SELECTION", "当前游戏未关联云端目录");
+  }
+  const std::string cloud_name = selected->cloud_game->name;
+  const std::string norm_key = selected->normalized_key;
+  auto res = client_->DeleteGame(selected->cloud_game->game_id);
+  if (!res.IsOk()) {
+    AppendLog("删除云端游戏失败: " + res.Error().message);
+    return Result<void>::Err(res.Error());
+  }
+  state_.games.erase(norm_key);
+  (void)SaveStateFile(env_.state_path, state_);
+  inspection_.reset();
+  inspected_backup_.reset();
+  screen_ = UiScreen::kGameList;
+  AppendLog("已删除云端游戏（本机存档保留）: " + cloud_name);
+  (void)RefreshCloudAndLibrary();
+  return Result<void>::Ok();
+}
+
 void AppController::HandleButton(UiButton button) {
   if (button == UiButton::kPlus) {
     should_exit_ = true;
@@ -637,8 +1028,17 @@ void AppController::HandleButton(UiButton button) {
         if (InspectSelectedGame().IsOk()) {
           screen_ = UiScreen::kGameDetail;
         }
+      } else if (button == UiButton::kActionX) {
+        const MatchedGameItem* selected = SelectedGame();
+        if (selected != nullptr && selected->cloud_game.has_value()) {
+          OpenConfirm(PendingActionKind::kDeleteCloudGame, UiScreen::kGameList,
+                      "确认删除云端游戏 \"" + selected->cloud_game->name +
+                          "\" 及其云端存档与备份？（本机存档保留）");
+        }
       } else if (button == UiButton::kActionY) {
         (void)RefreshCloudAndLibrary();
+      } else if (button == UiButton::kShoulderL) {
+        (void)CycleNextAccount();
       } else if (button == UiButton::kShoulderR) {
         screen_ = UiScreen::kStatusLog;
       }
@@ -652,14 +1052,31 @@ void AppController::HandleButton(UiButton button) {
       } else if (button == UiButton::kShoulderL) {
         should_delete_extras_ = !should_delete_extras_;
         (void)InspectSelectedGame();
+      } else if (button == UiButton::kMinus) {
+        should_backup_on_upload_ = !should_backup_on_upload_;
+        AppendLog(std::string("上传前云端备份已") +
+                  (should_backup_on_upload_ ? "开启" : "关闭"));
       } else if (button == UiButton::kShoulderR) {
-        is_viewing_cloud_backups_ = false;
+        is_viewing_cloud_backups_ =
+            selected != nullptr && !selected->local_title.has_value() && selected->cloud_game.has_value();
         ClampBackupSelection();
         screen_ = UiScreen::kBackups;
+      } else if (button == UiButton::kTriggerZL && selected != nullptr &&
+                 selected->cloud_game.has_value()) {
+        if (!converter_catalog_.has_value()) {
+          (void)RefreshConverters();
+        }
+        AlignConverterSelection();
+        screen_ = UiScreen::kConverters;
+      } else if (button == UiButton::kTriggerZR && selected != nullptr &&
+                 selected->local_title.has_value()) {
+        (void)ExecuteManualLocalBackup();
       } else if (button == UiButton::kActionX && selected != nullptr &&
                  selected->local_title.has_value()) {
         OpenConfirm(PendingActionKind::kUploadToCloud, UiScreen::kGameDetail,
-                    "确认将本机存档增量上传到云端（服务端将先备份当前版本）？");
+                    should_backup_on_upload_
+                        ? "确认将本机存档增量上传到云端（服务端将先备份当前版本）？"
+                        : "确认将本机存档直接上传覆盖云端？（上传前不创建云端备份）");
       } else if (button == UiButton::kActionY && selected != nullptr &&
                  selected->local_title.has_value() && selected->cloud_game.has_value()) {
         OpenConfirm(PendingActionKind::kDownloadToSwitch, UiScreen::kGameDetail,
@@ -669,6 +1086,7 @@ void AppController::HandleButton(UiButton button) {
     }
 
     case UiScreen::kBackups: {
+      const MatchedGameItem* selected = SelectedGame();
       if (button == UiButton::kBack) {
         screen_ = UiScreen::kGameDetail;
       } else if (button == UiButton::kLeft || button == UiButton::kRight ||
@@ -698,6 +1116,66 @@ void AppController::HandleButton(UiButton button) {
           OpenConfirm(PendingActionKind::kRestoreLocalBackup, UiScreen::kBackups,
                       "确认将 SD 卡保护备份写回 save:/？（将先再次备份当前 save:/）");
         }
+      } else if (button == UiButton::kActionX && inspection_.has_value()) {
+        if (is_viewing_cloud_backups_ &&
+            selected_backup_index_ < inspection_->cloud_backups.size() &&
+            selected != nullptr && selected->local_title.has_value() &&
+            selected->cloud_game.has_value()) {
+          OpenConfirm(PendingActionKind::kDownloadCloudBackupToSwitch, UiScreen::kBackups,
+                      "确认下载所选云端备份覆盖本机 save:/？（写入前会先备份当前 save:/）");
+        } else if (!is_viewing_cloud_backups_ && selected != nullptr &&
+                   selected->local_title.has_value()) {
+          (void)ExecuteManualLocalBackup();
+        }
+      } else if (button == UiButton::kActionY && inspection_.has_value()) {
+        if (is_viewing_cloud_backups_ &&
+            selected_backup_index_ < inspection_->cloud_backups.size()) {
+          OpenConfirm(PendingActionKind::kDeleteCloudBackup, UiScreen::kBackups,
+                      "确认永久删除所选云端历史备份？");
+        } else if (!is_viewing_cloud_backups_ &&
+                   selected_backup_index_ < inspection_->local_backups.size()) {
+          OpenConfirm(PendingActionKind::kDeleteLocalBackup, UiScreen::kBackups,
+                      "确认永久删除所选 SD 卡本地备份？");
+        }
+      } else if (button == UiButton::kTriggerZL && inspection_.has_value()) {
+        (void)InspectSelectedBackupManifest();
+      }
+      break;
+    }
+
+    case UiScreen::kBackupDetail: {
+      if (button == UiButton::kBack) {
+        screen_ = UiScreen::kBackups;
+      } else if (button == UiButton::kUp && backup_manifest_scroll_offset_ > 0) {
+        --backup_manifest_scroll_offset_;
+      } else if (button == UiButton::kDown && inspected_backup_.has_value() &&
+                 backup_manifest_scroll_offset_ + 1 < inspected_backup_->files.size()) {
+        ++backup_manifest_scroll_offset_;
+      }
+      break;
+    }
+
+    case UiScreen::kConverters: {
+      const std::size_t option_count =
+          converter_catalog_.has_value() ? (converter_catalog_->converters.size() + 1) : 1;
+      if (button == UiButton::kBack) {
+        screen_ = UiScreen::kGameDetail;
+      } else if (button == UiButton::kUp) {
+        selected_converter_index_ =
+            (selected_converter_index_ == 0) ? option_count - 1 : selected_converter_index_ - 1;
+      } else if (button == UiButton::kDown) {
+        selected_converter_index_ = (selected_converter_index_ + 1) % option_count;
+      } else if (button == UiButton::kActionY) {
+        (void)ExecuteUpdateConverters();
+      } else if (button == UiButton::kConfirm) {
+        std::optional<std::string> target_id;
+        if (selected_converter_index_ > 0 && converter_catalog_.has_value() &&
+            selected_converter_index_ - 1 < converter_catalog_->converters.size()) {
+          target_id = converter_catalog_->converters[selected_converter_index_ - 1].id;
+        }
+        if (ExecuteSetGameConverter(target_id).IsOk()) {
+          screen_ = UiScreen::kGameDetail;
+        }
       }
       break;
     }
@@ -718,6 +1196,14 @@ void AppController::HandleButton(UiButton button) {
           (void)ExecuteRestoreLocalBackup(selected_backup_index_);
         } else if (action == PendingActionKind::kRestoreCloudBackup) {
           (void)ExecuteRestoreCloudBackup(selected_backup_index_);
+        } else if (action == PendingActionKind::kDownloadCloudBackupToSwitch) {
+          (void)ExecuteDownloadCloudBackupToSwitch(selected_backup_index_);
+        } else if (action == PendingActionKind::kDeleteCloudBackup) {
+          (void)ExecuteDeleteCloudBackup(selected_backup_index_);
+        } else if (action == PendingActionKind::kDeleteLocalBackup) {
+          (void)ExecuteDeleteLocalBackup(selected_backup_index_);
+        } else if (action == PendingActionKind::kDeleteCloudGame) {
+          (void)ExecuteDeleteCloudGame();
         }
       }
       break;

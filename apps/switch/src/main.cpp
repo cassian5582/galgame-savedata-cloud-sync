@@ -68,6 +68,7 @@ int main() {
   savedata_sync::sw::SwitchLibrary library;
 
   savedata_sync::sw::AppEnvironment env;
+  env.list_accounts = [&library]() { return library.ListAccounts(); };
   env.select_account = [&library]() { return library.SelectDefaultAccount(); };
   env.list_titles = [&library](const std::map<std::string, std::string>& aliases) {
     return library.ListInstalledTitles(aliases);

@@ -104,6 +104,22 @@ class SaveMountGuard {
     const std::string& title_id_hex);
 
 /**
+ * @brief 删除指定游戏的一份 SD 卡保护/手动备份。
+ *
+ * 校验 `title_id_hex` 与 `backup_id` 为安全单段路径且目标为非符号链接目录后递归删除。
+ */
+[[nodiscard]] Result<void> DeleteLocalBackup(const std::string& backups_root_dir,
+                                             const std::string& title_id_hex,
+                                             const std::string& backup_id);
+
+/**
+ * @brief 按最新优先顺序保留最多 `keep_count` 份 SD 卡备份，删除更早的轮次并返回删除份数。
+ */
+[[nodiscard]] Result<std::size_t> RotateLocalBackups(const std::string& backups_root_dir,
+                                                     const std::string& title_id_hex,
+                                                     std::size_t keep_count);
+
+/**
  * @brief 将已完成 SHA-256 校验的暂存文件安全写入存档目录。
  *
  * 先逐项核对 `staging_dir` 文件存在性与字节数（任意缺失或尺寸不符直接中止而不触碰 `save_root_dir`），

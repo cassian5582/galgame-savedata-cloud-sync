@@ -274,6 +274,15 @@ Result<SwitchCloudConfig> ParseSwitchCloudConfig(std::string_view json_text) {
     }
     cfg.ca_cert_path = TrimAscii(*ca_node->AsString());
   }
+  if (const JsonValue* keep_node = root.Find("localBackupKeepCount")) {
+    const auto keep_val = keep_node->AsInt64();
+    if (!keep_val || *keep_val < static_cast<std::int64_t>(kMinLocalBackupKeepCount) ||
+        *keep_val > static_cast<std::int64_t>(kMaxLocalBackupKeepCount)) {
+      return Result<SwitchCloudConfig>::Err("invalid-request",
+                                            "Config localBackupKeepCount is out of range.");
+    }
+    cfg.local_backup_keep_count = static_cast<std::size_t>(*keep_val);
+  }
   if (const JsonValue* aliases_node = root.Find("titleAliases")) {
     const auto* aliases_obj = aliases_node->AsObject();
     if (!aliases_obj) {

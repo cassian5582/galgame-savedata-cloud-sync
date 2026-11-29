@@ -22,7 +22,7 @@ tags: [Switch, 大气层, libnx, 云同步]
 
 边界约定如下：
 
-- **包含**：从 `sdmc:/config/galgame-cloud-sync/` 读取服务器地址、Bearer Token 与标题别名配置；枚举本机账号与已安装游戏；挂载 `save:/` 计算差异；向云端创建/上传或从云端下载存档；写入前生成 SD 卡保护备份；手柄界面浏览差异、备份与触发恢复。
+- **包含**：从 `sdmc:/config/galgame-cloud-sync/` 读取服务器地址、Bearer Token、`localBackupKeepCount` 与标题别名配置；枚举本机多账号（支持手柄切换）与已安装游戏；挂载 `save:/` 计算差异；切换上传前云端备份开关并向云端创建/上传/重命名/删除游戏或从云端下载存档；写入前生成 SD 卡保护备份并支持手动备份、删除与按份数自动轮换；手柄界面浏览双端备份清单、触发本地恢复/云端回滚/云端备份直接下载覆写，以及选择和在线更新服务端 SaveBridge 转换工具。
 - **不包含**：不实现局域网 P2P 直连（mDNS / WebSocket / `tar.gz`）、不提供在线封面刮削、不做异构引擎存档格式转码、仓库与 CI 不生成需要主机加密密钥的 `.nsp`（桌面图标可通过用户本地 Forwarder 工具指向固定 `.nro` 路径封装）。
 
 ## 2. 工程目录与分层
@@ -68,7 +68,7 @@ sdmc:/
             └── <timestamp>/        # 每次覆盖或恢复 save:/ 前生成的 SD 卡本地保护备份
 ```
 
-`config.json` 示例（密钥使用占位符，不打印进屏幕日志；`caCertPath` 与 `titleAliases` 为可选项，未填写 `caCertPath` 时默认回落到 `sdmc:/switch/galgame-cloud-sync/cacert.pem`）：
+`config.json` 示例（密钥使用占位符，不打印进屏幕日志；`caCertPath`、`localBackupKeepCount` 与 `titleAliases` 为可选项，未填写 `caCertPath` 时默认回落到 `sdmc:/switch/galgame-cloud-sync/cacert.pem`，`localBackupKeepCount` 默认 `10`，范围 `1–4096`）：
 
 ```json
 {
@@ -76,6 +76,7 @@ sdmc:/
   "baseUrl": "https://<SERVER_IP>:8443",
   "token": "<CLOUD_API_TOKEN>",
   "caCertPath": "sdmc:/switch/galgame-cloud-sync/cacert.pem",
+  "localBackupKeepCount": 10,
   "titleAliases": {
     "0100XXXXXXXXXXXX": "PC 同名游戏名称"
   }
@@ -99,7 +100,7 @@ sdmc:/
 
 ## 5. REST 接口对接与差异策略
 
-- **接口复用**：完全复用 [云同步服务端与接口约定](cloud-sync.md#4-rest-接口约定) 中的 `/api/v1/health`、`/api/v1/games*`、`/transactions*`、`/files` 与 `/backups*` 接口；请求头携带 `Authorization: Bearer <token>` 与 `X-Cloud-Platform: switch`，并校验响应头协议版本 `CLOUD_PROTOCOL_VERSION`。详情页只读展示云端游戏绑定的转换工具状态，并在上传或回滚后记录转换结果。
+- **接口复用**：完全复用 [云同步服务端与接口约定](cloud-sync.md#4-rest-接口约定) 中的 `/api/v1/health`、`/api/v1/converters*`、`/api/v1/games*`、`/transactions*`、`/files` 与 `/backups*` 接口；请求头携带 `Authorization: Bearer <token>` 与 `X-Cloud-Platform: switch`，并校验响应头协议版本 `CLOUD_PROTOCOL_VERSION`。详情页与转换器页面支持在线触发更新服务端转换器库、为游戏开启/切换/关闭转换工具，并在上传或回滚后记录转换结果；备份页支持查看云端与 SD 卡备份文件清单、将指定云端备份校验下载并保留写前保护后覆盖 `save:/`、以及删除双端历史备份。
 - **路径校验**：相对路径统一按共享规则校验（拒绝 `.`、`..`、控制字符、Windows 保留名与尾部空格/点），保障 Switch 导出的文件在 Windows / Linux 上可直接写入。
 - **不依赖 `save:/` `mtime`**：下载写入 `save:/` 后将云端文件元信息（`revision`、`sha256`、`modifiedAt`）记录在 `state.json`；后续比对时优先比较本地实测 `sha256` 与云端各文件 SHA-256（或通过服务端 `/files` / 下载前校验与事务清单比对），避免因系统时钟或文件系统不支持 `utimes` 引发误判。
 

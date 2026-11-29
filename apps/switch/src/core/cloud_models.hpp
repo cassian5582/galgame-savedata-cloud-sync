@@ -24,6 +24,12 @@ constexpr std::size_t kMaxNameLength = 128;
 constexpr std::size_t kMaxTokenLength = 512;
 /// 单个路径段最大字节长度，与共享包规则对齐。
 constexpr std::size_t kMaxSegmentBytes = 255;
+/// SD 卡本地备份默认保留份数。
+constexpr std::size_t kDefaultLocalBackupKeepCount = 10;
+/// SD 卡本地备份允许设置的最小保留份数。
+constexpr std::size_t kMinLocalBackupKeepCount = 1;
+/// SD 卡本地备份允许设置的最大保留份数。
+constexpr std::size_t kMaxLocalBackupKeepCount = 4096;
 
 /// 云同步客户端与服务端共用的操作错误说明。
 struct OperationError {
@@ -108,6 +114,8 @@ struct SwitchCloudConfig {
   std::string base_url;
   std::string token;
   std::string ca_cert_path;
+  /// 每个游戏保留的 SD 卡保护与手动备份最大份数。
+  std::size_t local_backup_keep_count = kDefaultLocalBackupKeepCount;
   /// Title ID（16 位十六进制）到目标云端游戏名称的显式别名映射。
   std::map<std::string, std::string> title_aliases;
 };
@@ -170,6 +178,39 @@ struct CloudBackupSummary {
   std::string reason;
   std::int64_t file_count = 0;
   std::int64_t total_bytes = 0;
+};
+
+/// 服务端已发现的单个存档转换工具摘要。
+struct CloudConverterInfo {
+  std::string id;
+  std::string name;
+  std::optional<std::string> version;
+  std::optional<std::string> description;
+};
+
+/// 服务端存档转换工具列表与仓库状态。
+struct CloudConverterCatalog {
+  std::vector<CloudConverterInfo> converters;
+  std::optional<std::string> repo_url;
+  std::optional<std::string> git_commit;
+  std::optional<std::int64_t> updated_at;
+  bool can_update = false;
+};
+
+/// 云端单轮历史备份中的单个文件清单项。
+struct CloudBackupFileEntry {
+  std::string file_id;
+  std::vector<std::string> path;
+  std::uint64_t size_bytes = 0;
+  std::optional<std::int64_t> modified_at;
+};
+
+/// 云端单轮历史备份的完整清单。
+struct CloudBackupManifest {
+  std::string backup_id;
+  std::int64_t created_at = 0;
+  std::string reason;
+  std::vector<CloudBackupFileEntry> files;
 };
 
 /// 本机已记录的某个文件同步基线（用于不依赖不可靠 `mtime` 的差异比较）。

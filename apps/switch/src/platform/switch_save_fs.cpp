@@ -423,6 +423,51 @@ Result<std::vector<LocalBackupSummary>> ListLocalBackups(const std::string& back
   return Result<std::vector<LocalBackupSummary>>::Ok(std::move(backups));
 }
 
+Result<void> DeleteLocalBackup(const std::string& backups_root_dir,
+                               const std::string& title_id_hex,
+                               const std::string& backup_id) {
+  if (!IsPortableSegment(title_id_hex) || !IsPortableSegment(backup_id)) {
+    return Result<void>::Err("INVALID_PATH", "非法的备份目录名称参数");
+  }
+  const fs::path backup_dir = fs::path(backups_root_dir) / title_id_hex / backup_id;
+  std::error_code ec;
+  const fs::file_status st = fs::symlink_status(backup_dir, ec);
+  if (ec || fs::is_symlink(st) || !fs::is_directory(st)) {
+    return Result<void>::Err("IO_ERROR", "指定的本地备份目录不存在或无效: " + backup_id);
+  }
+  fs::remove_all(backup_dir, ec);
+  if (ec) {
+    return Result<void>::Err("IO_ERROR", "删除本地备份失败: " + backup_id);
+  }
+  return Result<void>::Ok();
+}
+
+Result<std::size_t> RotateLocalBackups(const std::string& backups_root_dir,
+                                       const std::string& title_id_hex,
+                                       std::size_t keep_count) {
+  if (!IsPortableSegment(title_id_hex)) {
+    return Result<std::size_t>::Err("INVALID_PATH", "非法的 Title ID 路径段");
+  }
+  if (keep_count < kMinLocalBackupKeepCount || keep_count > kMaxLocalBackupKeepCount) {
+    return Result<std::size_t>::Err("INVALID_ARGUMENT", "本地备份保留份数超出允许范围");
+  }
+  auto list_res = ListLocalBackups(backups_root_dir, title_id_hex);
+  if (!list_res.IsOk()) {
+    return Result<std::size_t>::Err(list_res.Error());
+  }
+  const auto& backups = list_res.Value();
+  std::size_t removed = 0;
+  for (std::size_t i = keep_count; i < backups.size(); ++i) {
+    const auto del_res =
+        DeleteLocalBackup(backups_root_dir, title_id_hex, backups[i].backup_id);
+    if (!del_res.IsOk()) {
+      return Result<std::size_t>::Err(del_res.Error());
+    }
+    ++removed;
+  }
+  return Result<std::size_t>::Ok(removed);
+}
+
 Result<void> ApplyStagedDownloadToSaveDir(const std::string& save_root_dir,
                                           const std::string& staging_dir,
                                           const SyncPlan& plan,

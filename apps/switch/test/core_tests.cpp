@@ -162,9 +162,19 @@ void TestJsonAndConfig() {
     "baseUrl": "https://198.51.100.10:8443/",
     "token": "secret-token-value",
     "caCertPath": "sdmc:/switch/galgame-cloud-sync/cacert.pem",
+    "localBackupKeepCount": 12,
     "titleAliases": { "0100AABBCCDDEEFF": "Summer Pockets" }
   })");
   assert(cfg.IsOk());
+  assert(cfg.Value().local_backup_keep_count == 12);
+  assert(!ParseSwitchCloudConfig(
+              "{\"baseUrl\":\"https://198.51.100.10:8443\",\"token\":\"t\",\"localBackupKeepCount\":" +
+              std::to_string(savedata_sync::sw::kMaxLocalBackupKeepCount + 1) + "}")
+              .IsOk());
+  assert(!ParseSwitchCloudConfig(
+              "{\"baseUrl\":\"https://198.51.100.10:8443\",\"token\":\"t\",\"localBackupKeepCount\":" +
+              std::to_string(savedata_sync::sw::kMinLocalBackupKeepCount - 1) + "}")
+              .IsOk());
   assert(ResolveCloudGameName("0100aabbccddeeff", "サマポケ", cfg.Value().title_aliases) ==
          "Summer Pockets");
   assert(ResolveCloudGameName("0100111122223333", "  Clannad  ", cfg.Value().title_aliases) ==
@@ -322,6 +332,85 @@ void TestCloudClientFlows() {
   auto conflict = client.UploadByPlan("cg-1", 1, true, (work / "local").string(), plan.Value());
   assert(!conflict.IsOk());
   assert(conflict.Error().code == "revision-conflict");
+
+  // 5. 转换器目录、在线更新、绑定切换、游戏重命名与删除。
+  transport.next_responses.push_back(HttpResponse{
+      200,
+      {{"x-cloud-protocol-version", "1"}},
+      R"({"status":"success","value":{"converters":[{"id":"WITCH ON THE HOLY NIGHT","name":"魔法使之夜","version":"0.3.0","description":"PC/Switch"}],"repoUrl":"https://example.com/repo.git","gitCommit":"abc1234","updatedAt":2000,"canUpdate":true}})",
+  });
+  auto conv_list = client.ListConverters();
+  assert(conv_list.IsOk());
+  assert(conv_list.Value().converters.size() == 1);
+  assert(conv_list.Value().converters[0].id == "WITCH ON THE HOLY NIGHT");
+  assert(conv_list.Value().can_update);
+
+  transport.next_responses.push_back(HttpResponse{
+      200,
+      {{"x-cloud-protocol-version", "1"}},
+      R"({"status":"success","value":{"converters":[{"id":"WITCH ON THE HOLY NIGHT","name":"魔法使之夜","version":"0.4.0","description":null}],"repoUrl":null,"gitCommit":"def5678","updatedAt":3000,"canUpdate":true}})",
+  });
+  auto conv_upd = client.UpdateConverters();
+  assert(conv_upd.IsOk());
+  assert(conv_upd.Value().converters[0].version == "0.4.0");
+
+  transport.next_responses.push_back(HttpResponse{
+      200,
+      {{"x-cloud-protocol-version", "1"}},
+      R"({"status":"success","value":{"gameId":"cg-1","name":"Renamed Game","revision":3,"updatedAt":3001,"fileCount":1,"totalBytes":18,"posterHash":null,"converterId":"WITCH ON THE HOLY NIGHT"}})",
+  });
+  auto set_conv = client.SetGameConverter("cg-1", std::string("WITCH ON THE HOLY NIGHT"));
+  assert(set_conv.IsOk());
+  assert(set_conv.Value().converter_id == "WITCH ON THE HOLY NIGHT");
+
+  transport.next_responses.push_back(HttpResponse{
+      200,
+      {{"x-cloud-protocol-version", "1"}},
+      R"({"status":"success","value":{"gameId":"cg-1","name":"Renamed Game","revision":3,"updatedAt":3002,"fileCount":1,"totalBytes":18,"posterHash":null,"converterId":null}})",
+  });
+  auto renamed = client.RenameGame("cg-1", "  Renamed Game ");
+  assert(renamed.IsOk());
+  assert(renamed.Value().name == "Renamed Game");
+
+  // 6. 云端备份清单、逐文件校验下载与删除。
+  transport.next_responses.push_back(HttpResponse{
+      200,
+      {{"x-cloud-protocol-version", "1"}},
+      R"({"status":"success","value":{"schemaVersion":1,"backupId":"bk-1","projectId":"cg-1","deviceId":"cloud","rootId":"current","createdAt":2000,"reason":"copy","files":[{"fileId":"f-1","path":["save01.dat"],"sizeBytes":18,"modifiedAt":2000}]}})",
+  });
+  auto manifest = client.GetBackupManifest("cg-1", "bk-1");
+  assert(manifest.IsOk());
+  assert(manifest.Value().files.size() == 1);
+
+  const std::string bk_url =
+      "https://198.51.100.1:8443/api/v1/games/cg-1/backups/bk-1/files?path=save01.dat";
+  transport.download_payloads[bk_url] = payload;
+  auto bk_dl =
+      client.DownloadBackupByManifest("cg-1", "bk-1", (work / "staging").string(), manifest.Value());
+  assert(bk_dl.IsOk());
+  assert(bk_dl.Value().size() == 1);
+  assert(fs::exists(bk_dl.Value()[0]));
+
+  transport.download_sha_overrides[bk_url] =
+      "0000000000000000000000000000000000000000000000000000000000000000";
+  auto bk_bad =
+      client.DownloadBackupByManifest("cg-1", "bk-1", (work / "staging").string(), manifest.Value());
+  assert(!bk_bad.IsOk());
+  assert(bk_bad.Error().code == "checksum-mismatch");
+
+  transport.next_responses.push_back(HttpResponse{
+      200,
+      {{"x-cloud-protocol-version", "1"}},
+      R"({"status":"success","value":null})",
+  });
+  assert(client.DeleteBackup("cg-1", "bk-1").IsOk());
+
+  transport.next_responses.push_back(HttpResponse{
+      200,
+      {{"x-cloud-protocol-version", "1"}},
+      R"({"status":"success","value":null})",
+  });
+  assert(client.DeleteGame("cg-1").IsOk());
 
   fs::remove_all(work);
 }

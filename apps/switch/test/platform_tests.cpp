@@ -263,6 +263,49 @@ void TestTitleAndCurlHelpers() {
   assert(ValidateCaCertForUrl("https://cloud.example.com/api/v1/health", present_ca.string()).IsOk());
 }
 
+void TestDeleteAndRotateLocalBackups() {
+  TempDirGuard temp("rotate");
+  const fs::path save_dir = temp.Path() / "save";
+  const fs::path backups_dir = temp.Path() / "backups";
+  const std::string title_id_hex = "0100AABBCCDDEEFF";
+
+  WriteBinaryFile(save_dir / "slot.dat", "v1");
+  assert(CreateProtectiveBackup(save_dir.string(), backups_dir.string(), title_id_hex,
+                                "20261129_010001")
+             .IsOk());
+  assert(CreateProtectiveBackup(save_dir.string(), backups_dir.string(), title_id_hex,
+                                "20261129_010002")
+             .IsOk());
+  assert(CreateProtectiveBackup(save_dir.string(), backups_dir.string(), title_id_hex,
+                                "20261129_010003")
+             .IsOk());
+  assert(CreateProtectiveBackup(save_dir.string(), backups_dir.string(), title_id_hex,
+                                "20261129_010004")
+             .IsOk());
+
+  // 越界路径段与超出允许上限的保留份数应被拒绝。
+  assert(DeleteLocalBackup(backups_dir.string(), title_id_hex, "../escape").Error().code ==
+         "INVALID_PATH");
+  assert(RotateLocalBackups(backups_dir.string(), title_id_hex, 0).Error().code ==
+         "INVALID_ARGUMENT");
+
+  const auto rot_res = RotateLocalBackups(backups_dir.string(), title_id_hex, 2);
+  assert(rot_res.IsOk());
+  assert(rot_res.Value() == 2);
+
+  const auto remaining = ListLocalBackups(backups_dir.string(), title_id_hex);
+  assert(remaining.IsOk());
+  assert(remaining.Value().size() == 2);
+  assert(remaining.Value()[0].backup_id == "20261129_010004");
+  assert(remaining.Value()[1].backup_id == "20261129_010003");
+
+  assert(DeleteLocalBackup(backups_dir.string(), title_id_hex, "20261129_010003").IsOk());
+  const auto after_delete = ListLocalBackups(backups_dir.string(), title_id_hex);
+  assert(after_delete.IsOk());
+  assert(after_delete.Value().size() == 1);
+  assert(after_delete.Value()[0].backup_id == "20261129_010004");
+}
+
 }  // namespace
 }  // namespace savedata_sync::sw
 
@@ -272,6 +315,7 @@ int main() {
   savedata_sync::sw::TestRestoreLocalBackup();
   savedata_sync::sw::TestConfigAndStatePersistence();
   savedata_sync::sw::TestTitleAndCurlHelpers();
+  savedata_sync::sw::TestDeleteAndRotateLocalBackups();
   std::cout << "All Switch C++17 platform tests passed." << std::endl;
   return 0;
 }

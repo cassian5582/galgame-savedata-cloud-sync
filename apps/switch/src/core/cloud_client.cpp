@@ -98,6 +98,62 @@ std::optional<CloudConversionOutcome> ParseConversionOutcome(const JsonValue& pa
   return out;
 }
 
+std::optional<std::string> ReadOptionalString(const JsonValue& parent, std::string_view key) {
+  const auto* node = parent.Find(key);
+  if (node == nullptr) {
+    return std::nullopt;
+  }
+  const auto text = node->AsString();
+  if (!text) {
+    return std::nullopt;
+  }
+  return std::string(*text);
+}
+
+Result<CloudConverterCatalog> ParseConverterCatalog(const JsonValue& node) {
+  if (!node.IsObject()) {
+    return Result<CloudConverterCatalog>::Err("invalid-request",
+                                              "CloudConverterCatalog must be an object.");
+  }
+  const auto* conv_node = node.Find("converters");
+  const auto* conv_arr = conv_node ? conv_node->AsArray() : nullptr;
+  const auto* can_update_node = node.Find("canUpdate");
+  const auto can_update = can_update_node ? can_update_node->AsBool() : std::nullopt;
+  if (!conv_arr || !can_update) {
+    return Result<CloudConverterCatalog>::Err("invalid-request",
+                                              "Malformed CloudConverterCatalog response.");
+  }
+  CloudConverterCatalog catalog;
+  catalog.can_update = *can_update;
+  catalog.repo_url = ReadOptionalString(node, "repoUrl");
+  catalog.git_commit = ReadOptionalString(node, "gitCommit");
+  if (const auto* updated_node = node.Find("updatedAt")) {
+    if (const auto ts = updated_node->AsInt64()) {
+      catalog.updated_at = *ts;
+    }
+  }
+  catalog.converters.reserve(conv_arr->size());
+  for (const auto& item : *conv_arr) {
+    if (!item.IsObject()) {
+      return Result<CloudConverterCatalog>::Err("invalid-request",
+                                                "CloudConverterInfo must be an object.");
+    }
+    const auto* id = item.Find("id");
+    const auto* name = item.Find("name");
+    if (!id || !id->AsString() || !name || !name->AsString()) {
+      return Result<CloudConverterCatalog>::Err("invalid-request",
+                                                "Malformed CloudConverterInfo item.");
+    }
+    CloudConverterInfo info;
+    info.id = std::string(*id->AsString());
+    info.name = std::string(*name->AsString());
+    info.version = ReadOptionalString(item, "version");
+    info.description = ReadOptionalString(item, "description");
+    catalog.converters.push_back(std::move(info));
+  }
+  return Result<CloudConverterCatalog>::Ok(std::move(catalog));
+}
+
 JsonValue::Array ToJsonPathArray(const std::vector<std::string>& path) {
   JsonValue::Array arr;
   arr.reserve(path.size());
@@ -202,6 +258,32 @@ Result<CloudHealthInfo> CloudClient::CheckHealth() {
   return Result<CloudHealthInfo>::Ok(std::move(info));
 }
 
+Result<CloudConverterCatalog> CloudClient::ListConverters() {
+  auto resp = transport_.Request("GET", config_.base_url + "/api/v1/converters",
+                                 AuthHeaders(false), "");
+  if (!resp.IsOk()) {
+    return Result<CloudConverterCatalog>::Err(resp.Error());
+  }
+  auto val = ExpectJsonEnvelope(resp.Value());
+  if (!val.IsOk()) {
+    return Result<CloudConverterCatalog>::Err(val.Error());
+  }
+  return ParseConverterCatalog(val.Value());
+}
+
+Result<CloudConverterCatalog> CloudClient::UpdateConverters() {
+  auto resp = transport_.Request("POST", config_.base_url + "/api/v1/converters/update",
+                                 AuthHeaders(true), "{}");
+  if (!resp.IsOk()) {
+    return Result<CloudConverterCatalog>::Err(resp.Error());
+  }
+  auto val = ExpectJsonEnvelope(resp.Value());
+  if (!val.IsOk()) {
+    return Result<CloudConverterCatalog>::Err(val.Error());
+  }
+  return ParseConverterCatalog(val.Value());
+}
+
 Result<std::vector<CloudGameSummary>> CloudClient::ListGames() {
   auto resp =
       transport_.Request("GET", config_.base_url + "/api/v1/games", AuthHeaders(false), "");
@@ -246,6 +328,64 @@ Result<CloudGameSummary> CloudClient::CreateGame(const std::string& name) {
     return Result<CloudGameSummary>::Err(val.Error());
   }
   return ParseGameSummary(val.Value());
+}
+
+Result<CloudGameSummary> CloudClient::RenameGame(const std::string& game_id,
+                                                 const std::string& name) {
+  const std::string trimmed = TrimAscii(name);
+  if (trimmed.empty() || trimmed.size() > kMaxNameLength) {
+    return Result<CloudGameSummary>::Err("invalid-request", "Game name is invalid.");
+  }
+  JsonValue::Object body;
+  body.emplace("name", JsonValue(trimmed));
+  const std::string url = config_.base_url + "/api/v1/games/" + EncodeQueryComponent(game_id);
+  auto resp =
+      transport_.Request("PATCH", url, AuthHeaders(true), JsonValue(std::move(body)).Dump(false));
+  if (!resp.IsOk()) {
+    return Result<CloudGameSummary>::Err(resp.Error());
+  }
+  auto val = ExpectJsonEnvelope(resp.Value());
+  if (!val.IsOk()) {
+    return Result<CloudGameSummary>::Err(val.Error());
+  }
+  return ParseGameSummary(val.Value());
+}
+
+Result<CloudGameSummary> CloudClient::SetGameConverter(
+    const std::string& game_id,
+    const std::optional<std::string>& converter_id) {
+  if (converter_id.has_value() &&
+      (converter_id->empty() || converter_id->size() > kMaxNameLength ||
+       !IsPortableSegment(*converter_id))) {
+    return Result<CloudGameSummary>::Err("invalid-request", "Converter ID is invalid.");
+  }
+  JsonValue::Object body;
+  body.emplace("converterId",
+               converter_id.has_value() ? JsonValue(*converter_id) : JsonValue::Null());
+  const std::string url = config_.base_url + "/api/v1/games/" + EncodeQueryComponent(game_id);
+  auto resp =
+      transport_.Request("PATCH", url, AuthHeaders(true), JsonValue(std::move(body)).Dump(false));
+  if (!resp.IsOk()) {
+    return Result<CloudGameSummary>::Err(resp.Error());
+  }
+  auto val = ExpectJsonEnvelope(resp.Value());
+  if (!val.IsOk()) {
+    return Result<CloudGameSummary>::Err(val.Error());
+  }
+  return ParseGameSummary(val.Value());
+}
+
+Result<void> CloudClient::DeleteGame(const std::string& game_id) {
+  const std::string url = config_.base_url + "/api/v1/games/" + EncodeQueryComponent(game_id);
+  auto resp = transport_.Request("DELETE", url, AuthHeaders(false), "");
+  if (!resp.IsOk()) {
+    return Result<void>::Err(resp.Error());
+  }
+  auto val = ExpectJsonEnvelope(resp.Value());
+  if (!val.IsOk()) {
+    return Result<void>::Err(val.Error());
+  }
+  return Result<void>::Ok();
 }
 
 Result<CloudGameSummary> CloudClient::FindOrCreateGame(const std::string& name) {
@@ -461,6 +601,46 @@ Result<CloudCommitResult> CloudClient::UploadByPlan(
   return Result<CloudCommitResult>::Ok(std::move(out));
 }
 
+Result<void> CloudClient::DownloadVerifiedFile(const std::string& url,
+                                                const std::string& dest,
+                                                const std::string& rel) {
+  auto dl_resp = transport_.DownloadFile(url, AuthHeaders(false), dest);
+  if (!dl_resp.IsOk()) {
+    std::remove(dest.c_str());
+    return Result<void>::Err(dl_resp.Error());
+  }
+  if (dl_resp.Value().status_code != 200) {
+    std::remove(dest.c_str());
+    auto err_env = ExpectJsonEnvelope(dl_resp.Value());
+    if (!err_env.IsOk()) {
+      return Result<void>::Err(err_env.Error());
+    }
+    return Result<void>::Err(
+        "internal-error",
+        "Unexpected file download status: " + std::to_string(dl_resp.Value().status_code));
+  }
+  auto proto_ok = VerifyProtocolHeader(dl_resp.Value());
+  if (!proto_ok.IsOk()) {
+    std::remove(dest.c_str());
+    return Result<void>::Err(proto_ok.Error());
+  }
+  const auto expected_sha = FindHeader(dl_resp.Value().headers, "x-cloud-sha256");
+  if (!expected_sha.has_value()) {
+    std::remove(dest.c_str());
+    return Result<void>::Err("checksum-mismatch", "Missing x-cloud-sha256 response header.");
+  }
+  auto actual_sha = ComputeFileSha256Hex(dest);
+  if (!actual_sha.IsOk()) {
+    std::remove(dest.c_str());
+    return Result<void>::Err(actual_sha.Error());
+  }
+  if (actual_sha.Value() != *expected_sha) {
+    std::remove(dest.c_str());
+    return Result<void>::Err("checksum-mismatch", "Downloaded file SHA-256 mismatch for: " + rel);
+  }
+  return Result<void>::Ok();
+}
+
 Result<std::vector<std::string>> CloudClient::DownloadByPlan(
     const std::string& game_id,
     std::int64_t expected_revision,
@@ -481,41 +661,12 @@ Result<std::vector<std::string>> CloudClient::DownloadByPlan(
     const std::string dest = JoinLocalPath(staging_dir, "dl_" + std::to_string(i) + ".part");
     const std::string url = game_base + "/files?path=" + EncodeQueryComponent(rel) +
                             "&revision=" + std::to_string(expected_revision);
-    auto dl_resp = transport_.DownloadFile(url, AuthHeaders(false), dest);
-    if (!dl_resp.IsOk()) {
-      std::remove(dest.c_str());
-      return Result<std::vector<std::string>>::Err(dl_resp.Error());
-    }
-    if (dl_resp.Value().status_code != 200) {
-      std::remove(dest.c_str());
-      auto err_env = ExpectJsonEnvelope(dl_resp.Value());
-      if (!err_env.IsOk()) {
-        return Result<std::vector<std::string>>::Err(err_env.Error());
+    auto dl_ok = DownloadVerifiedFile(url, dest, rel);
+    if (!dl_ok.IsOk()) {
+      for (const auto& staged : staged_paths) {
+        std::remove(staged.c_str());
       }
-      return Result<std::vector<std::string>>::Err(
-          "internal-error",
-          "Unexpected file download status: " + std::to_string(dl_resp.Value().status_code));
-    }
-    auto proto_ok = VerifyProtocolHeader(dl_resp.Value());
-    if (!proto_ok.IsOk()) {
-      std::remove(dest.c_str());
-      return Result<std::vector<std::string>>::Err(proto_ok.Error());
-    }
-    const auto expected_sha = FindHeader(dl_resp.Value().headers, "x-cloud-sha256");
-    if (!expected_sha.has_value()) {
-      std::remove(dest.c_str());
-      return Result<std::vector<std::string>>::Err("checksum-mismatch",
-                                                   "Missing x-cloud-sha256 response header.");
-    }
-    auto actual_sha = ComputeFileSha256Hex(dest);
-    if (!actual_sha.IsOk()) {
-      std::remove(dest.c_str());
-      return Result<std::vector<std::string>>::Err(actual_sha.Error());
-    }
-    if (actual_sha.Value() != *expected_sha) {
-      std::remove(dest.c_str());
-      return Result<std::vector<std::string>>::Err(
-          "checksum-mismatch", "Downloaded file SHA-256 mismatch for: " + rel);
+      return Result<std::vector<std::string>>::Err(dl_ok.Error());
     }
     staged_paths.push_back(dest);
     if (on_progress) {
@@ -564,6 +715,124 @@ Result<std::vector<CloudBackupSummary>> CloudClient::ListBackups(const std::stri
     });
   }
   return Result<std::vector<CloudBackupSummary>>::Ok(std::move(list));
+}
+
+Result<CloudBackupManifest> CloudClient::GetBackupManifest(const std::string& game_id,
+                                                           const std::string& backup_id) {
+  const std::string url = config_.base_url + "/api/v1/games/" + EncodeQueryComponent(game_id) +
+                          "/backups/" + EncodeQueryComponent(backup_id);
+  auto resp = transport_.Request("GET", url, AuthHeaders(false), "");
+  if (!resp.IsOk()) {
+    return Result<CloudBackupManifest>::Err(resp.Error());
+  }
+  auto val = ExpectJsonEnvelope(resp.Value());
+  if (!val.IsOk()) {
+    return Result<CloudBackupManifest>::Err(val.Error());
+  }
+  const JsonValue& root = val.Value();
+  const auto* bid = root.Find("backupId");
+  const auto* created_at = root.Find("createdAt");
+  const auto* reason = root.Find("reason");
+  const auto* files_node = root.Find("files");
+  const auto* files_arr = files_node ? files_node->AsArray() : nullptr;
+  if (!bid || !bid->AsString() || !created_at || !created_at->AsInt64() || !reason ||
+      !reason->AsString() || !files_arr) {
+    return Result<CloudBackupManifest>::Err("invalid-request", "Malformed backup manifest.");
+  }
+  CloudBackupManifest manifest;
+  manifest.backup_id = std::string(*bid->AsString());
+  manifest.created_at = *created_at->AsInt64();
+  manifest.reason = std::string(*reason->AsString());
+  manifest.files.reserve(files_arr->size());
+
+  for (const auto& item : *files_arr) {
+    const auto* file_id = item.Find("fileId");
+    const auto* path_node = item.Find("path");
+    const auto* path_arr = path_node ? path_node->AsArray() : nullptr;
+    const auto* size_node = item.Find("sizeBytes");
+    if (!file_id || !file_id->AsString() || !path_arr || !size_node || !size_node->AsUInt64()) {
+      return Result<CloudBackupManifest>::Err("invalid-request", "Malformed backup manifest file.");
+    }
+    CloudBackupFileEntry entry;
+    entry.file_id = std::string(*file_id->AsString());
+    entry.size_bytes = *size_node->AsUInt64();
+    entry.path.reserve(path_arr->size());
+    for (const auto& seg : *path_arr) {
+      const auto s = seg.AsString();
+      if (!s) {
+        return Result<CloudBackupManifest>::Err("invalid-request",
+                                                "Non-string path segment in backup manifest.");
+      }
+      entry.path.emplace_back(*s);
+    }
+    if (!IsSafeRelativePath(entry.path)) {
+      return Result<CloudBackupManifest>::Err("invalid-request",
+                                              "Unsafe path returned in backup manifest.");
+    }
+    if (const auto* mod = item.Find("modifiedAt")) {
+      if (const auto mv = mod->AsInt64()) {
+        entry.modified_at = *mv;
+      }
+    }
+    manifest.files.push_back(std::move(entry));
+  }
+  return Result<CloudBackupManifest>::Ok(std::move(manifest));
+}
+
+Result<void> CloudClient::DeleteBackup(const std::string& game_id, const std::string& backup_id) {
+  const std::string url = config_.base_url + "/api/v1/games/" + EncodeQueryComponent(game_id) +
+                          "/backups/" + EncodeQueryComponent(backup_id);
+  auto resp = transport_.Request("DELETE", url, AuthHeaders(false), "");
+  if (!resp.IsOk()) {
+    return Result<void>::Err(resp.Error());
+  }
+  auto val = ExpectJsonEnvelope(resp.Value());
+  if (!val.IsOk()) {
+    return Result<void>::Err(val.Error());
+  }
+  return Result<void>::Ok();
+}
+
+Result<std::vector<std::string>> CloudClient::DownloadBackupByManifest(
+    const std::string& game_id,
+    const std::string& backup_id,
+    const std::string& staging_dir,
+    const CloudBackupManifest& manifest,
+    const CloudProgressCallback& on_progress) {
+  std::vector<std::string> staged_paths;
+  staged_paths.reserve(manifest.files.size());
+  const std::string backup_base = config_.base_url + "/api/v1/games/" +
+                                  EncodeQueryComponent(game_id) + "/backups/" +
+                                  EncodeQueryComponent(backup_id);
+  const std::size_t total = manifest.files.size();
+  for (std::size_t i = 0; i < total; ++i) {
+    const auto& item = manifest.files[i];
+    if (!IsSafeRelativePath(item.path)) {
+      for (const auto& staged : staged_paths) {
+        std::remove(staged.c_str());
+      }
+      return Result<std::vector<std::string>>::Err("invalid-request",
+                                                   "Unsafe path in backup manifest.");
+    }
+    const std::string rel = JoinRelativePath(item.path);
+    if (on_progress) {
+      on_progress(i, total, rel);
+    }
+    const std::string dest = JoinLocalPath(staging_dir, "bk_" + std::to_string(i) + ".part");
+    const std::string url = backup_base + "/files?path=" + EncodeQueryComponent(rel);
+    auto dl_ok = DownloadVerifiedFile(url, dest, rel);
+    if (!dl_ok.IsOk()) {
+      for (const auto& staged : staged_paths) {
+        std::remove(staged.c_str());
+      }
+      return Result<std::vector<std::string>>::Err(dl_ok.Error());
+    }
+    staged_paths.push_back(dest);
+    if (on_progress) {
+      on_progress(i + 1, total, rel);
+    }
+  }
+  return Result<std::vector<std::string>>::Ok(std::move(staged_paths));
 }
 
 Result<CloudRestoreResult> CloudClient::RestoreBackupOnCloud(const std::string& game_id,

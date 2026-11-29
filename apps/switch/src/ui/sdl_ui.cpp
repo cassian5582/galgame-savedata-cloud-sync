@@ -125,8 +125,11 @@ void RenderHeader(SDL_Renderer* renderer,
   std::string right_badge = controller.IsCloudConnected() ? "云端已连接" : "云端未连接";
   if (controller.Account().has_value()) {
     right_badge += " | 账号: " + controller.Account()->nickname;
+    if (controller.Accounts().size() > 1) {
+      right_badge += " (L切换)";
+    }
   }
-  DrawText(renderer, body_font, right_badge, 760, 24,
+  DrawText(renderer, body_font, right_badge, 680, 24,
            controller.IsCloudConnected() ? kColorAccent : kColorWarning);
 }
 
@@ -213,8 +216,8 @@ void RenderGameDetail(SDL_Renderer* renderer,
                  std::to_string(insp->cloud_backups.size()) + " 份",
              56, 236, kColorAccent);
     const std::string conv_label = item.cloud_game->converter_id.has_value()
-                                       ? ("存档转换: " + *item.cloud_game->converter_id)
-                                       : "存档转换: 未启用";
+                                       ? ("[ZL] 存档转换: " + *item.cloud_game->converter_id)
+                                       : "[ZL] 存档转换: 未启用";
     DrawText(renderer, body_font, conv_label, 56, 272,
              item.cloud_game->converter_id.has_value() ? kColorAccent : kColorMuted);
   } else {
@@ -222,17 +225,104 @@ void RenderGameDetail(SDL_Renderer* renderer,
   }
 
   if (insp->upload_plan.has_value()) {
-    DrawText(renderer, body_font, "[X] 上传到云端: " + FormatSyncStats(*insp->upload_plan), 56, 322,
+    DrawText(renderer, body_font, "[X] 上传到云端: " + FormatSyncStats(*insp->upload_plan), 56, 318,
              kColorText);
   }
   if (insp->download_plan.has_value()) {
     DrawText(renderer, body_font, "[Y] 下载并覆盖 save:/: " + FormatSyncStats(*insp->download_plan),
-             56, 364, kColorText);
+             56, 356, kColorText);
   }
   DrawText(renderer, body_font,
            std::string("[L] 删除目标多余文件: ") + (controller.ShouldDeleteExtras() ? "开启" : "关闭"),
-           56, 420, kColorMuted);
-  DrawText(renderer, body_font, "[R] 浏览 SD 卡与云端备份列表", 56, 458, kColorMuted);
+           56, 404, kColorMuted);
+  DrawText(renderer, body_font,
+           std::string("[-] 上传前云端备份: ") +
+               (controller.ShouldBackupOnUpload() ? "开启" : "关闭"),
+           56, 440, kColorMuted);
+  if (item.local_title.has_value()) {
+    DrawText(renderer, body_font, "[ZR] 立即创建 SD 卡手动备份", 56, 476, kColorMuted);
+  }
+  DrawText(renderer, body_font, "[R] 浏览 SD 卡与云端备份列表", 56, 512, kColorMuted);
+}
+
+void RenderBackupDetail(SDL_Renderer* renderer,
+                        TTF_Font* body_font,
+                        const AppController& controller) {
+  const auto& detail = controller.InspectedBackup();
+  if (!detail.has_value()) {
+    DrawText(renderer, body_font, "未加载备份文件清单", 48, 120, kColorWarning);
+    return;
+  }
+
+  DrawRect(renderer, 36, 96, kScreenWidth - 72, 510, kColorPanel);
+  DrawText(renderer, body_font,
+           detail->title + " | ID: " + detail->backup_id + " (" +
+               std::to_string(detail->files.size()) + " 文件 / " +
+               std::to_string(detail->total_bytes / 1024ULL) + " KB)",
+           56, 116, kColorAccent);
+
+  if (detail->files.empty()) {
+    DrawText(renderer, body_font, "该备份不包含文件", 56, 168, kColorMuted);
+    return;
+  }
+
+  constexpr std::size_t kVisibleRows = 10;
+  const std::size_t start = controller.BackupManifestScrollOffset();
+  const std::size_t end = std::min(detail->files.size(), start + kVisibleRows);
+  int y = 164;
+  for (std::size_t i = start; i < end; ++i) {
+    const auto& f = detail->files[i];
+    std::string rel;
+    for (std::size_t s = 0; s < f.path.size(); ++s) {
+      if (s > 0) {
+        rel += "/";
+      }
+      rel += f.path[s];
+    }
+    DrawText(renderer, body_font, rel, 56, y, kColorText);
+    DrawText(renderer, body_font, std::to_string(f.size_bytes) + " B", 980, y, kColorMuted);
+    y += 42;
+  }
+}
+
+void RenderConverters(SDL_Renderer* renderer,
+                      TTF_Font* body_font,
+                      const AppController& controller) {
+  DrawRect(renderer, 36, 96, kScreenWidth - 72, 510, kColorPanel);
+  const auto& catalog = controller.ConverterCatalog();
+  std::string header = "存档转换工具管理";
+  if (catalog.has_value()) {
+    header += " | 工具数: " + std::to_string(catalog->converters.size());
+    if (catalog->git_commit.has_value()) {
+      header += " | 提交: " + catalog->git_commit->substr(0, 7);
+    }
+  }
+  DrawText(renderer, body_font, header, 56, 114, kColorAccent);
+
+  const std::size_t total =
+      1 + (catalog.has_value() ? catalog->converters.size() : static_cast<std::size_t>(0));
+  constexpr std::size_t kVisibleRows = 9;
+  const std::size_t selected = controller.SelectedConverterIndex();
+  const std::size_t start = (selected >= kVisibleRows) ? (selected - kVisibleRows + 1) : 0;
+  const std::size_t end = std::min(total, start + kVisibleRows);
+
+  int y = 160;
+  for (std::size_t i = start; i < end; ++i) {
+    if (i == selected) {
+      DrawRect(renderer, 50, y - 4, kScreenWidth - 100, 40, kColorHighlight);
+    }
+    if (i == 0) {
+      DrawText(renderer, body_font, "关闭存档转换（仅按单平台原样同步）", 66, y, kColorText);
+    } else {
+      const auto& conv = catalog->converters[i - 1];
+      std::string label = conv.name + " [" + conv.id + "]";
+      if (conv.version.has_value()) {
+        label += " v" + *conv.version;
+      }
+      DrawText(renderer, body_font, label, 66, y, kColorText);
+    }
+    y += 44;
+  }
 }
 
 void RenderBackups(SDL_Renderer* renderer,
@@ -313,18 +403,32 @@ void RenderFrame(const SdlResources& res, const AppController& controller) {
   switch (controller.Screen()) {
     case UiScreen::kGameList:
       RenderGameList(res.renderer, res.body_font, controller);
-      hints = "A 进入详情 | Y 刷新云端 | R 查看日志 | (+) 退出";
+      hints = "A 进入 | X 删云端游戏 | Y 刷新 | L 切账号 | R 日志 | (+) 退出";
       break;
     case UiScreen::kGameDetail:
       RenderGameDetail(res.renderer, res.body_font, controller);
-      hints = "X 上传 | Y 下载到 save:/ | L 开关删多余 | R 备份列表 | B 返回";
+      hints = "X 上传 | Y 下载 | L 删多余 | - 云备份 | ZL 转换器 | ZR 手动备份 | R 备份 | B 返回";
       break;
     case UiScreen::kBackups:
       RenderBackups(res.renderer, res.body_font, controller);
-      hints = "左右/L/R 切换本地与云端 | A 恢复所选备份 | B 返回详情";
+      hints = "左右/L/R 切类型 | A 恢复或回滚 | X 手动备份或云备份覆写本机 | Y 删除 | ZL 清单 | B 返回";
+      break;
+    case UiScreen::kBackupDetail:
+      RenderBackupDetail(res.renderer, res.body_font, controller);
+      hints = "上下滚动查看文件清单 | B 返回备份列表";
+      break;
+    case UiScreen::kConverters:
+      RenderConverters(res.renderer, res.body_font, controller);
+      hints = "A 应用转换器 | Y 在线更新工具库 | B 返回详情";
       break;
     case UiScreen::kConfirmAction:
-      RenderGameDetail(res.renderer, res.body_font, controller);
+      if (controller.ReturnScreen() == UiScreen::kGameList) {
+        RenderGameList(res.renderer, res.body_font, controller);
+      } else if (controller.ReturnScreen() == UiScreen::kBackups) {
+        RenderBackups(res.renderer, res.body_font, controller);
+      } else {
+        RenderGameDetail(res.renderer, res.body_font, controller);
+      }
       RenderConfirmModal(res.renderer, res.title_font, res.body_font, controller);
       hints = "A 确认执行 | B 取消";
       break;
@@ -419,6 +523,27 @@ Result<void> SdlSwitchUi::Run(AppController& controller) {
           case SDLK_ESCAPE:
             controller.HandleButton(UiButton::kBack);
             break;
+          case SDLK_x:
+            controller.HandleButton(UiButton::kActionX);
+            break;
+          case SDLK_y:
+            controller.HandleButton(UiButton::kActionY);
+            break;
+          case SDLK_l:
+            controller.HandleButton(UiButton::kShoulderL);
+            break;
+          case SDLK_r:
+            controller.HandleButton(UiButton::kShoulderR);
+            break;
+          case SDLK_q:
+            controller.HandleButton(UiButton::kTriggerZL);
+            break;
+          case SDLK_e:
+            controller.HandleButton(UiButton::kTriggerZR);
+            break;
+          case SDLK_MINUS:
+            controller.HandleButton(UiButton::kMinus);
+            break;
           default:
             break;
         }
@@ -433,6 +558,8 @@ Result<void> SdlSwitchUi::Run(AppController& controller) {
     const u64 k_down = ::padGetButtonsDown(&pad);
     if ((k_down & HidNpadButton_Plus) != 0) {
       controller.HandleButton(UiButton::kPlus);
+    } else if ((k_down & HidNpadButton_Minus) != 0) {
+      controller.HandleButton(UiButton::kMinus);
     } else if ((k_down & HidNpadButton_AnyUp) != 0) {
       controller.HandleButton(UiButton::kUp);
     } else if ((k_down & HidNpadButton_AnyDown) != 0) {
@@ -453,6 +580,10 @@ Result<void> SdlSwitchUi::Run(AppController& controller) {
       controller.HandleButton(UiButton::kShoulderL);
     } else if ((k_down & HidNpadButton_R) != 0) {
       controller.HandleButton(UiButton::kShoulderR);
+    } else if ((k_down & HidNpadButton_ZL) != 0) {
+      controller.HandleButton(UiButton::kTriggerZL);
+    } else if ((k_down & HidNpadButton_ZR) != 0) {
+      controller.HandleButton(UiButton::kTriggerZR);
     }
 #endif
 
