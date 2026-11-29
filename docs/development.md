@@ -399,19 +399,19 @@ keytool -genkeypair -v -keystore savedata-sync-release.jks -alias savedata-sync 
 ### 日常 CI 与发布流程
 
 - **日常 CI**：分支推送与 PR 在 Windows 上运行 `pnpm check` 与 Android debug 构建，在 Ubuntu 22.04 上运行 `pnpm check` 与 `pnpm test`，不保留产物。
-- **发布分支**：仅从 `master` 分支发布（补丁版本同样在 `master` 修复后打 tag，不单独维护发布分支）。
+- **发布分支**：仅从 `main` 分支发布（补丁版本同样在 `main` 修复后打 tag，不单独维护发布分支）。
 
 发版步骤：
 
 1. 打 tag 前在本地完成 CI 不覆盖的检查：依赖安全审计（`pnpm security:node`、`pnpm security:android`），以及打包产物与升级路径等发布前验证（`pnpm check`、`pnpm test:all` 与 `pnpm release:loopback` 由发布工作流运行）。
-2. 取得维护者对目标 tag 名的同意后，在 `master` 最新提交打 tag 并原子推送（单独推送 tag 会导致工作流分支校验失败）：
+2. 取得维护者对目标 tag 名的同意后，在 `main` 最新提交打 tag 并原子推送（单独推送 tag 会导致工作流分支校验失败）：
 
    ```bash
    git tag -a v<版本号> -m "<版本号> 版本名称"
-   git push --atomic origin master v<版本号>
+   git push --atomic origin main v<版本号>
    ```
 
-3. 推送 tag 后触发[发布工作流](../.github/workflows/release.yml)（需仓库 Actions 具备 `contents: write` 权限）：校验 tag 与 `origin/master`、运行 `pnpm check`、`pnpm test:all` 与 `pnpm release:loopback`、打包 Windows x64 安装包与免安装 zip、在 Ubuntu 22.04 上运行 `pnpm test` 与 `pnpm release:loopback` 并打包 Linux 的 AppImage 与 deb、构建并校验签名后的 Android release APK、上传 Actions artifact 并创建**草稿 GitHub Release**（标题默认取附注 tag 的首行说明，未写时回退为版本号）。
+3. 推送 tag 后触发[发布工作流](../.github/workflows/release.yml)（需仓库 Actions 具备 `contents: write` 权限）：校验 tag 与 `origin/main`、运行 `pnpm check`、`pnpm test:all` 与 `pnpm release:loopback`、打包 Windows x64 安装包与免安装 zip、在 Ubuntu 22.04 上运行 `pnpm test` 与 `pnpm release:loopback` 并打包 Linux 的 AppImage 与 deb、构建并校验签名后的 Android release APK、上传 Actions artifact 并创建**草稿 GitHub Release**（标题默认取附注 tag 的首行说明，未写时回退为版本号）。
 4. 在草稿 Release 页面补充已知问题、安装限制与兼容变更说明后正式发布。若工作流失败，须经维护者同意后删除 tag，修复后再重新打 tag。
 
 ## 依赖管理

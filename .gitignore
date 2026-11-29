@@ -1,14 +1,30 @@
 node_modules/
 __pycache__/
+
+# 开发日志与临时报告
+*.log
+*.log.*
+*.trace
+*.dump
+logs/
+**/logs/
+reports/
+**/reports/
+.reports/
+coverage/
+
+# 编译与打包产物
 dist/
 out/
 release/
 # Android release 构建类型的源码目录，不是打包产物
 !apps/mobile/android/app/src/release/
-coverage/
-.reports/
+**/build/
+**/target/
+**/gen/
+**/bin/
+**/obj/
 *.tsbuildinfo
-*.log
 .env
 .env.*
 !.env.example
@@ -19,7 +35,6 @@ dev.local.json
 .DS_Store
 Thumbs.db
 **/.gradle/
-**/build/
 **/local.properties
 **/capacitor-cordova-android-plugins/
 apps/mobile/android/app/src/main/assets/public/

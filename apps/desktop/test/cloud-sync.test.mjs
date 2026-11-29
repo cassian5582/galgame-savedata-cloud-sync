@@ -128,6 +128,7 @@ async function setupCloudEnv(t, options = {}) {
     apiToken: API_TOKEN,
     serverName: 'Test Cloud Server',
     backupKeepCount: options.backupKeepCount ?? 5,
+    convertersDir: options.convertersDir ?? null,
     isTrustProxy: false,
     limits: {
       maxFiles: 1024,
@@ -454,6 +455,11 @@ test('桌面端可查询并设置云端游戏存档转换工具且接收转换�
   t.after(() => rm(workRoot, { recursive: true, force: true }))
   const toolDir = join(workRoot, 'converters', 'SampleGame')
   await mkdir(toolDir, { recursive: true })
+  await writeFile(
+    join(toolDir, 'converter.json'),
+    JSON.stringify({ name: 'SampleGame', version: 'test', entrypoint: 'app.py' }),
+    'utf8',
+  )
   await writeFile(
     join(toolDir, 'app.py'),
     [
