@@ -175,7 +175,7 @@ final class CloudStore {
         "serverId",
         "createdAt"
       );
-      String id = requireOpaqueId(server.get("id"));
+      final String id = requireOpaqueId(server.get("id"));
       requireName(server.get("name"));
       requireNormalizedUrl(server.get("baseUrl"));
       if (server.get("serverId") != null) {
@@ -196,8 +196,8 @@ final class CloudStore {
         "lastSyncedRevision",
         "lastSyncedAt"
       );
-      String localGameId = requireOpaqueId(binding.get("localGameId"));
-      String serverConfigId = requireOpaqueId(binding.get("serverConfigId"));
+      final String localGameId = requireOpaqueId(binding.get("localGameId"));
+      final String serverConfigId = requireOpaqueId(binding.get("serverConfigId"));
       requireOpaqueId(binding.get("cloudGameId"));
       if (binding.get("lastSyncedRevision") != null) {
         requireRevision(binding.get("lastSyncedRevision"));
@@ -255,7 +255,7 @@ final class CloudStore {
     ensureLoaded();
     String cleanName = assertName(name);
     String baseUrl = normalizeBaseUrl(rawBaseUrl);
-    String cleanToken = assertToken(rawToken);
+    final String cleanToken = assertToken(rawToken);
     if (serverId != null) {
       requireOpaqueId(serverId);
     }
@@ -714,11 +714,11 @@ final class CloudStore {
     if (!schemeMatcher.matches()) {
       return null;
     }
-    String protocol = "https".equalsIgnoreCase(schemeMatcher.group(1)) ? "https:" : "http:";
+    final String protocol = "https".equalsIgnoreCase(schemeMatcher.group(1)) ? "https:" : "http:";
     String rest = schemeMatcher.group(2);
     int slashIndex = rest.indexOf('/');
     String authority = slashIndex == -1 ? rest : rest.substring(0, slashIndex);
-    String rawPathname = slashIndex == -1 ? "" : rest.substring(slashIndex);
+    final String rawPathname = slashIndex == -1 ? "" : rest.substring(slashIndex);
     if (authority.isEmpty() || authority.indexOf('@') >= 0) {
       return null;
     }

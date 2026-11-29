@@ -28,7 +28,7 @@ public class CloudSyncTest {
   public void store_isolatesTokensAndPrunesRemovedGames() throws Exception {
     Path tempDir = Files.createTempDirectory("cloud-store-test-");
     try {
-      CloudStore store = new CloudStore(tempDir);
+      final CloudStore store = new CloudStore(tempDir);
       assertEquals(
         "https://saves.example.com/root",
         CloudStore.normalizeBaseUrl("HTTPS://Saves.Example.COM:443/root///")
@@ -82,7 +82,7 @@ public class CloudSyncTest {
 
   @Test
   public void client_attachesHeadersAndVerifiesDownloadedSha256() throws Exception {
-    Path tempDir = Files.createTempDirectory("cloud-http-test-");
+    final Path tempDir = Files.createTempDirectory("cloud-http-test-");
     byte[] payload = "save-binary-content".getBytes(StandardCharsets.UTF_8);
     String sha256 = CloudHttpClient.toHex(MessageDigest.getInstance("SHA-256").digest(payload));
     AtomicReference<String> authHeader = new AtomicReference<>();

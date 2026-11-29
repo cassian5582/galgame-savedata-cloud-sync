@@ -1,6 +1,5 @@
 package io.github.galgame.savedatasync;
 
-import static io.github.galgame.savedatasync.TransferJson.bytes;
 import static io.github.galgame.savedatasync.TransferJson.copy;
 import static io.github.galgame.savedatasync.TransferJson.list;
 import static io.github.galgame.savedatasync.TransferJson.map;

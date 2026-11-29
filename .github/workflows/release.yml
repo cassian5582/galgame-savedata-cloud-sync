@@ -160,7 +160,7 @@ jobs:
             echo "$RELEASE_TAG 指向的提交不在 origin/main 上" >&2
             exit 1
           fi
-      - run: rustup toolchain install stable --profile minimal --target aarch64-apple-darwin x86_64-apple-darwin
+      - run: rustup toolchain install stable --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm release:loopback

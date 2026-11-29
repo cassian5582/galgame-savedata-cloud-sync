@@ -624,7 +624,7 @@ final class CloudHttpClient {
       if (contentLength > MAX_FILE_BYTES) {
         throw new ArchiveFailure("resource-limit", "The cloud file exceeds size limits.");
       }
-      String expectedSha256 = connection.getHeaderField("x-cloud-sha256");
+      final String expectedSha256 = connection.getHeaderField("x-cloud-sha256");
       String modifiedHeader = connection.getHeaderField("x-cloud-modified-at");
       Long modifiedAt = null;
       if (modifiedHeader != null && !modifiedHeader.isEmpty()) {
