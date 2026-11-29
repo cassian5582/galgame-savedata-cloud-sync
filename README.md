@@ -86,7 +86,7 @@ AppImage 下载后需先添加可执行权限（`chmod +x SavedataSync-<版本>-
 Switch 端通过自托管云服务器与其他客户端同步存档。程序以 `.nro` 形式提供，可从本仓库的 Switch build 工作流 Artifact 下载，或按开发指南自行编译。大气层真机验收尚未完成。
 
 - **程序与证书**：将 `galgame-cloud-sync.nro` 与 Mozilla CA 根证书文件 `cacert.pem` 放入 `sdmc:/switch/galgame-cloud-sync/`。
-- **服务器与别名配置**：新建 `sdmc:/config/galgame-cloud-sync/config.json`，填写 `serverName`、`baseUrl`（例如 `https://<SERVER_IP>:8443`）与 `token`（`<CLOUD_API_TOKEN>`）；当 Switch 版游戏名称与电脑端目录名不一致时，可在 `titleAliases` 中填写 `"<16位TitleID>": "<云端游戏名称>"` 完成同名匹配。
+- **服务器与别名配置**：复制[配置示例](apps/switch/config.example.json)到 SD 卡的 `config/galgame-cloud-sync/config.json`（程序中对应 `sdmc:/config/galgame-cloud-sync/config.json`），修改 `serverName`、`baseUrl` 与 `token`。`baseUrl` 填写服务器地址（含实际端口，不含 `/api/v1`），`token` 填写服务端访问令牌。将 `titleAliases` 的示例键替换为游戏的 16 位十六进制 Title ID，值替换为云端游戏名称；无需别名时设为 `{}`。
 - **启动方式**：在 Atmosphère（大气层）系统下通过 Homebrew Menu（相册或按住 R 键标题覆盖进入）启动；如需在主界面展示独立图标，可使用本地 Forwarder 工具指向 `sdmc:/switch/galgame-cloud-sync/galgame-cloud-sync.nro` 自行封装 `.nsp`（仓库与流水线不包含任何主机密钥）。
 - 列表页按 `A` 查看详情、`L` 切换账号、`Y` 刷新云端、`R` 查看日志，按 `+` 退出。
 - 详情页按 `X` 上传、`Y` 下载并覆盖存档、`L` 切换删除多余文件、`-` 切换上传前备份、`ZL` 选择转换工具、`ZR` 创建 SD 卡手动备份，按 `R` 浏览备份。

@@ -1,0 +1,10 @@
+{
+  "serverName": "My Cloud Server",
+  "baseUrl": "https://saves.example.com",
+  "token": "<CLOUD_API_TOKEN>",
+  "caCertPath": "sdmc:/switch/galgame-cloud-sync/cacert.pem",
+  "localBackupKeepCount": 10,
+  "titleAliases": {
+    "0100000000000000": "Example Game"
+  }
+}

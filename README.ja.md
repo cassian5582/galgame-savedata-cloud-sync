@@ -86,7 +86,7 @@ Apple Silicon では `macos-arm64.dmg`、Intel では `macos-x64.dmg` を選択�
 Switch クライアントはセルフホスト型クラウドサーバーを介して他のクライアントと同期します。本リポジトリの Switch build ワークフローから `.nro` 成果物をダウンロードするか、開発ガイドに従ってビルドしてください。Atmosphère 実機での動作確認は未完了です。
 
 - `galgame-cloud-sync.nro` と Mozilla の CA 証明書バンドル `cacert.pem` を `sdmc:/switch/galgame-cloud-sync/` に配置してください。
-- `sdmc:/config/galgame-cloud-sync/config.json` を作成し、`serverName`、`baseUrl`（例 `https://<SERVER_IP>:8443`）、`token`（`<CLOUD_API_TOKEN>`）を設定してください。Switch のタイトル名とデスクトップ側のゲーム名が異なる場合は、`titleAliases` に `"<16-char Title ID>": "<Cloud Game Name>"` を設定します。
+- [設定ファイルの例](apps/switch/config.example.json)を SD カードの `config/galgame-cloud-sync/config.json`（アプリ内では `sdmc:/config/galgame-cloud-sync/config.json`）にコピーし、`serverName`、`baseUrl`、`token` を変更してください。`baseUrl` には必要なポート番号を含むサーバーアドレスを `/api/v1` なしで、`token` にはサーバーのアクセストークンを指定します。`titleAliases` のキーをゲームの 16 桁の 16 進数 Title ID に、値をクラウド側のゲーム名に置き換えてください。別名が不要な場合は `{}` にします。
 - Atmosphère の Homebrew Menu から起動してください。アルバム、または R ボタンを押しながらタイトルを起動する方法を利用できます。HOME メニューにショートカットを表示する場合は、自分の本体のキーを使い、`sdmc:/switch/galgame-cloud-sync/galgame-cloud-sync.nro` を指す Forwarder `.nsp` をローカルで作成してください。リポジトリと CI に本体のキーは含まれていません。
 - ゲーム一覧では `A` で詳細、`L` でアカウント切り替え、`Y` で更新、`R` でログ表示、`+` で終了します。
 - 詳細画面では `X` でアップロード、`Y` でダウンロードしてセーブデータを上書き、`L` で余分なファイルの削除を切り替え、`-` でアップロード前のバックアップを切り替えます。`ZL` で変換ツールを選択し、`ZR` で SD カードへ手動バックアップ、`R` でバックアップ一覧を開きます。

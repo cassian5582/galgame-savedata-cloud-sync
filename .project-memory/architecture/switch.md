@@ -68,20 +68,7 @@ sdmc:/
             └── <timestamp>/        # 每次覆盖或恢复 save:/ 前生成的 SD 卡本地保护备份
 ```
 
-`config.json` 示例（密钥使用占位符，不打印进屏幕日志；`caCertPath`、`localBackupKeepCount` 与 `titleAliases` 为可选项，未填写 `caCertPath` 时默认回落到 `sdmc:/switch/galgame-cloud-sync/cacert.pem`，`localBackupKeepCount` 默认 `10`，范围 `1–4096`）：
-
-```json
-{
-  "serverName": "My Cloud Server",
-  "baseUrl": "https://<SERVER_IP>:8443",
-  "token": "<CLOUD_API_TOKEN>",
-  "caCertPath": "sdmc:/switch/galgame-cloud-sync/cacert.pem",
-  "localBackupKeepCount": 10,
-  "titleAliases": {
-    "0100XXXXXXXXXXXX": "PC 同名游戏名称"
-  }
-}
-```
+配置模板位于 [`apps/switch/config.example.json`](../../apps/switch/config.example.json)，复制到 SD 卡的 `config/galgame-cloud-sync/config.json` 后替换服务器地址与令牌。`baseUrl` 不含 `/api/v1`；`titleAliases` 将 16 位十六进制 Title ID 映射到云端游戏名称，无需别名时使用 `{}`。密钥使用占位符，不打印进屏幕日志；`caCertPath`、`localBackupKeepCount` 与 `titleAliases` 为可选项，未填写 `caCertPath` 时默认回落到 `sdmc:/switch/galgame-cloud-sync/cacert.pem`，`localBackupKeepCount` 默认 `10`，范围 `1–4096`。
 
 ## 4. 存档挂载与写前保护流程
 
