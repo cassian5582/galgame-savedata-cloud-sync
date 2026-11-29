@@ -18,6 +18,7 @@ tags: [索引]
 | 工作 | 状态 | 相关记忆文档 | 相关代码或配置 | 已完成 | 下一步 |
 | --- | --- | --- | --- | --- | --- |
 | 云端存档跨平台转换与 SaveBridge 集成 | in-review | `architecture/cloud-sync.md`、`architecture/switch.md`、`development/work-packages.md` | `apps/shared/src/cloud/`、`apps/cloud-server/`、`apps/desktop/`、`apps/switch/` | 已完成各端实现并部署到自托管服务器，实测通过 HTTPS 健康检查、SaveBridge 在线拉取更新与原有游戏保留验证 | 待维护者实测双平台上传下载并确认验收 |
+| Android 端云同步与游戏库更新 | in-review | `architecture/android.md`、`architecture/cloud-sync.md`、`development/work-packages.md` | `apps/mobile/android/`、`apps/mobile/src/` | 已实现游戏名称规范化判重与目录修改时间排序、Java 原生 `CloudSync` 插件（`CloudStore` / `CloudHttpClient` / `CloudSyncRuntime`）、移动端云同步桥接与主页面/抽屉界面，通过 TypeScript 检查、ESLint、Prettier、移动端 Vite 构建及纯 JDK 编译自检 | 待 CI 完成 Android Checkstyle、Gradle 单元测试与 APK 构建，并在 Android 真机实测验收 |
 
 ## 按任务查找
 
@@ -43,7 +44,7 @@ tags: [索引]
 | `architecture/api-contracts.md` | 接口约定 | active | API, 接口约定 |
 | `architecture/cloud-sync.md` | 云同步服务端与接口约定 | active | 云同步, 服务端, REST, 备份 |
 | `architecture/dependencies.md` | 架构依赖 | draft | 依赖 |
-| `architecture/desktop.md` | 桌面端平台层 | active | Windows, 桌面端, Tauri, sidecar, 存储目录 |
+| `architecture/desktop.md` | 桌面端平台层 | active | Windows, macOS, Linux, 桌面端, Tauri, sidecar, 存储目录 |
 | `architecture/overview.md` | 架构总览 | active | 架构总览 |
 | `architecture/poster.md` | 游戏封面 | active | 封面, 外网接口 |
 | `architecture/shared-package.md` | 共享包 | active | 共享包, 数据模型, 守卫 |

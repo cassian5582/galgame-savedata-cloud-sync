@@ -3,6 +3,7 @@ import type { MessageKey } from '@savedata-sync/shared'
 export type Page =
   | 'devices'
   | 'games'
+  | 'cloud'
   | 'settings'
   | 'edit'
   | 'task'
@@ -38,6 +39,7 @@ export interface BackButtonController {
 export const PAGE_TITLE_KEYS: Readonly<Record<Page, MessageKey>> = {
   devices: 'nav.devices',
   games: 'nav.games',
+  cloud: 'nav.cloud',
   settings: 'nav.settings',
   edit: 'page.gameSettings',
   task: 'page.task',
@@ -50,5 +52,5 @@ export const PAGE_TITLE_KEYS: Readonly<Record<Page, MessageKey>> = {
 
 /** 判断页面是否是主导航里的一级页面。 */
 export function isRootPage(page: Page): boolean {
-  return page === 'games' || page === 'devices' || page === 'settings'
+  return page === 'games' || page === 'devices' || page === 'cloud' || page === 'settings'
 }

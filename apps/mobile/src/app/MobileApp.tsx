@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ActionSheet, Button } from 'antd-mobile'
-import { DownloadOutlined, MoreOutlined, PlusOutlined, ScanOutlined } from '@ant-design/icons'
+import {
+  CloudDownloadOutlined,
+  CloudServerOutlined,
+  CloudUploadOutlined,
+  DownloadOutlined,
+  MoreOutlined,
+  PlusOutlined,
+  ScanOutlined,
+} from '@ant-design/icons'
 import { EmptyState } from '../components/EmptyState'
 import {
+  LIBRARY_LIMITS,
   OperationFailure,
   createConnectionCandidates,
   emptyLibrary,
@@ -13,6 +22,7 @@ import {
   observeSyncJob,
   sortGamesForLibrary,
   toShownError,
+  unwrap,
   withGameLink,
   withoutGameLink,
   withoutGamePoster,
@@ -21,6 +31,8 @@ import {
 } from '@savedata-sync/shared'
 import type {
   CatalogGame,
+  CloudGameSummary,
+  CloudServerView,
   ConnectionQrPayload,
   DataResetItem,
   DirectoryReference,
@@ -78,6 +90,14 @@ import type { MobileSyncAdapter } from '../platform/sync-adapter'
 import { androidControl } from '../platform/http-transfers'
 import { allFilesAccess } from '../platform/all-files-access'
 import { androidPosters } from '../platform/posters'
+import { androidCloud } from '../platform/cloud'
+import type { CloudStoreSnapshot } from '../platform/cloud-bridge'
+import { CloudBackupsSheet } from '../features/cloud/CloudBackupsSheet'
+import type { CloudBackupsTarget } from '../features/cloud/CloudBackupsSheet'
+import { CloudPage } from '../features/cloud/CloudPage'
+import { CloudServerSheet } from '../features/cloud/CloudServerSheet'
+import { CloudSyncSheet } from '../features/cloud/CloudSyncSheet'
+import type { CloudSyncTarget } from '../features/cloud/CloudSyncSheet'
 import '../styles/mobile.css'
 
 import { AddGameDialog } from '../features/games/AddGameDialog'
@@ -148,6 +168,18 @@ export function MobileApp({
   const [importedGame, setImportedGame] = useState<{ deviceId: string; game: CatalogGame } | null>(
     null,
   )
+  const [importedCloudGame, setImportedCloudGame] = useState<{
+    readonly serverConfigId: string
+    readonly game: CloudGameSummary
+  } | null>(null)
+  const [cloudSnapshot, setCloudSnapshot] = useState<CloudStoreSnapshot>({
+    servers: [],
+    bindings: [],
+  })
+  const [isCloudServerOpen, setIsCloudServerOpen] = useState(false)
+  const [editingCloudServer, setEditingCloudServer] = useState<CloudServerView | null>(null)
+  const [cloudSyncTarget, setCloudSyncTarget] = useState<CloudSyncTarget | null>(null)
+  const [cloudBackupsTarget, setCloudBackupsTarget] = useState<CloudBackupsTarget | null>(null)
   const [importKey, setImportKey] = useState('')
   const [closePageOverlay, setClosePageOverlay] = useState<(() => void) | null>(null)
   /** 恢复页显示的那次恢复，以及计划里来源一端的名称。 */
@@ -229,10 +261,22 @@ export function MobileApp({
     null,
   )
   snapshotRef.current = snapshot
+  const cloudLibrarySyncQueue = useRef<Promise<void>>(Promise.resolve())
+  const syncedCloudServerIdsRef = useRef<Set<string>>(new Set())
+  const refreshCloud = useCallback(async (): Promise<void> => {
+    const cloud = unwrap(await androidCloud.read())
+    setCloudSnapshot(cloud)
+  }, [])
   const refresh = useCallback(async (): Promise<void> => {
     const version = ++generation.current
-    const value = await adapter.read()
+    const [value, cloudResult] = await Promise.all([
+      adapter.read(),
+      androidCloud.read().catch(() => null),
+    ])
     if (version === generation.current) {
+      if (cloudResult?.status === 'success') {
+        setCloudSnapshot(cloudResult.value)
+      }
       if (
         snapshotRef.current?.peers.some(
           (peer) =>
@@ -411,23 +455,132 @@ export function MobileApp({
   const isActive = syncTasks.isActive
   const isDisabled = isBusy || !snapshot
   const rootIdsKey = JSON.stringify(config.games.map((item) => item.rootId))
+  const refreshRootLatestModified = useCallback(
+    (signal?: AbortSignal): void => {
+      adapter
+        .latestModified(signal)
+        .then((times) => {
+          if (!signal?.aborted) {
+            setRootLatestModified(times)
+          }
+        })
+        .catch(() => {
+          /* 页面离开或目录读取失败时保留游戏列表，不中断其他操作。 */
+        })
+    },
+    [adapter],
+  )
   useEffect(() => {
     if (!hasLoaded || page !== 'games' || isActive) {
       return
     }
     const controller = new AbortController()
-    adapter
-      .latestModified(controller.signal)
-      .then((times) => {
-        if (!controller.signal.aborted) {
-          setRootLatestModified(times)
+    refreshRootLatestModified(controller.signal)
+    return () => controller.abort()
+  }, [hasLoaded, page, rootIdsKey, isActive, refreshRootLatestModified])
+  const syncCloudGamesToLibrary = useCallback(
+    async (serverConfigId: string, remoteGames: readonly CloudGameSummary[]): Promise<void> => {
+      const task = cloudLibrarySyncQueue.current.then(async () => {
+        const currentSnapshot = snapshotRef.current
+        if (!currentSnapshot) {
+          return
+        }
+        const currentGames = currentSnapshot.config.games
+        const cloud = unwrap(await androidCloud.read())
+        if (!cloud.servers.some((item) => item.id === serverConfigId)) {
+          return
+        }
+        const nextGames: LibraryGame[] = [...currentGames]
+        const pendingBindings: Array<{
+          readonly localGameId: string
+          readonly cloudGameId: string
+        }> = []
+        let hasAddedGame = false
+
+        for (const remote of remoteGames) {
+          const existingBinding = cloud.bindings.find(
+            (item) => item.serverConfigId === serverConfigId && item.cloudGameId === remote.gameId,
+          )
+          if (
+            existingBinding &&
+            nextGames.some((gameItem) => gameItem.id === existingBinding.localGameId)
+          ) {
+            continue
+          }
+          const matchedLocal = findGameByName(nextGames, remote.name)
+          if (matchedLocal) {
+            const hasOtherBinding = cloud.bindings.some(
+              (item) =>
+                item.serverConfigId === serverConfigId && item.localGameId === matchedLocal.id,
+            )
+            if (!hasOtherBinding) {
+              pendingBindings.push({ localGameId: matchedLocal.id, cloudGameId: remote.gameId })
+            }
+            continue
+          }
+          if (nextGames.length >= LIBRARY_LIMITS.maxGames) {
+            continue
+          }
+          const localGameId = crypto.randomUUID()
+          nextGames.push({
+            id: localGameId,
+            name: remote.name.trim(),
+            rootId: null,
+            links: [],
+          })
+          hasAddedGame = true
+          pendingBindings.push({ localGameId, cloudGameId: remote.gameId })
+        }
+
+        if (hasAddedGame) {
+          await adapter.saveGames(nextGames)
+          await refresh()
+        }
+        for (const binding of pendingBindings) {
+          unwrap(
+            await androidCloud.bindGame(binding.localGameId, serverConfigId, binding.cloudGameId),
+          )
+        }
+        if (pendingBindings.length > 0) {
+          await refreshCloud()
         }
       })
-      .catch(() => {
-        /* 页面离开或目录读取失败时保留游戏列表，不中断其他操作。 */
-      })
-    return () => controller.abort()
-  }, [adapter, hasLoaded, page, rootIdsKey, isActive])
+      cloudLibrarySyncQueue.current = task.catch(() => undefined)
+      await task
+    },
+    [adapter, refresh, refreshCloud],
+  )
+  useEffect(() => {
+    if (!hasLoaded) {
+      return
+    }
+    const readyServers = cloudSnapshot.servers.filter(
+      (server) => server.hasToken && !syncedCloudServerIdsRef.current.has(server.id),
+    )
+    if (readyServers.length === 0) {
+      return
+    }
+    let isCurrent = true
+    ;(async () => {
+      for (const server of readyServers) {
+        if (!isCurrent) {
+          return
+        }
+        syncedCloudServerIdsRef.current.add(server.id)
+        try {
+          const remoteGames = unwrap(await androidCloud.listGames(server.id))
+          if (isCurrent) {
+            await syncCloudGamesToLibrary(server.id, remoteGames)
+          }
+        } catch {
+          /* 启动阶段静默拉取云端游戏失败时不弹出错误，云同步页可手动刷新。 */
+        }
+      }
+    })().catch(() => undefined)
+    return () => {
+      isCurrent = false
+    }
+  }, [hasLoaded, cloudSnapshot.servers, syncCloudGamesToLibrary])
   const copyProjectId = syncTasks.copy?.preview.binding.projectId ?? null
   // 游戏移除后，它已结束的传输和恢复不再放进任务条，否则任务条留着一条名为“未知”的记录。
   const isStripShown = (projectId: string | null, phase: TaskStripInfo['phase']): boolean =>
@@ -668,6 +821,7 @@ export function MobileApp({
     setNewDirectory(null)
     setNewGameName('')
     setImportedGame(null)
+    setImportedCloudGame(null)
     showError(null)
     setIsAddGameOpen(true)
   }
@@ -679,6 +833,7 @@ export function MobileApp({
     setNewDirectory(null)
     setNewGameName('')
     setImportedGame(null)
+    setImportedCloudGame(null)
     showError(null)
   }
   function chooseNewDirectory(): void {
@@ -690,7 +845,7 @@ export function MobileApp({
       if (result.status === 'selected') {
         setNewDirectory(result.directory)
         // 导入时名称已预填为另一端的游戏名，选目录时保留它，两端名称才对得上。
-        if (!importedGame) {
+        if (!importedGame && !importedCloudGame) {
           setNewGameName(
             (result.directory.parentName ?? result.directory.displayName).trim().slice(0, 128),
           )
@@ -709,6 +864,7 @@ export function MobileApp({
       return
     }
     const imported = importedGame
+    const importedCloud = importedCloudGame
     run(async () => {
       const id = crypto.randomUUID()
       const remotePosterHash = imported?.game.posterHash ?? null
@@ -751,6 +907,38 @@ export function MobileApp({
           }
       await adapter.saveGames([...current.games, item])
       addNomedia([item])
+      if (importedCloud) {
+        unwrap(
+          await androidCloud.bindGame(
+            item.id,
+            importedCloud.serverConfigId,
+            importedCloud.game.gameId,
+          ),
+        )
+        if (importedCloud.game.posterHash !== null) {
+          try {
+            const downloaded = unwrap(
+              await androidCloud.downloadPoster(
+                item.id,
+                importedCloud.serverConfigId,
+                importedCloud.game.gameId,
+              ),
+            )
+            await adapter.saveGames([
+              ...current.games,
+              { ...item, posterHash: downloaded.posterHash, posterSource: 'local' },
+            ])
+          } catch {
+            /* 取不到云端封面不阻塞游戏导入。 */
+          }
+        }
+        await refreshCloud()
+        appMessage.show({
+          type: 'success',
+          content: t('cloud.importSuccess'),
+          slot: 'cloud-import',
+        })
+      }
       if (hasPosterFailed) {
         appMessage.show({ type: 'warning', content: t('poster.importFailed'), slot: 'poster' })
       }
@@ -760,6 +948,7 @@ export function MobileApp({
       setNewDirectory(null)
       setNewGameName('')
       setImportedGame(null)
+      setImportedCloudGame(null)
       navigation.openMain('games')
       promptDirectAccess().catch((cause: unknown) => {
         console.error('Failed to prompt for all-files access', cause)
@@ -948,6 +1137,15 @@ export function MobileApp({
     setIsGameMenuOpen(false)
     navigation.open('task')
   }
+  function confirmAction(value: Confirmation): void {
+    setConfirmation({
+      ...value,
+      work: async () => {
+        await value.work()
+        setConfirmation(null)
+      },
+    })
+  }
   function confirmSync(value: Confirmation): void {
     setConfirmation({
       ...value,
@@ -1018,12 +1216,120 @@ export function MobileApp({
       return
     }
     setImportedGame({ deviceId: choice.peer.device.id, game: choice.item })
+    setImportedCloudGame(null)
     setNewDirectory(null)
     setNewGameName(choice.item.name)
     showError(null)
     setIsImportOpen(false)
     setIsAddGameOpen(true)
   }
+  function openImportCloudGame(serverConfigId: string, remoteGame: CloudGameSummary): void {
+    setImportedGame(null)
+    setImportedCloudGame({ serverConfigId, game: remoteGame })
+    setNewDirectory(null)
+    setNewGameName(remoteGame.name)
+    showError(null)
+    setIsAddGameOpen(true)
+  }
+  function quickUploadGameToCloud(targetGame: LibraryGame, serverConfigId: string): void {
+    if (targetGame.rootId === null) {
+      return
+    }
+    const server = cloudSnapshot.servers.find((item) => item.id === serverConfigId)
+    if (!server) {
+      return
+    }
+    run(async () => {
+      const existingBinding = cloudSnapshot.bindings.find(
+        (item) => item.serverConfigId === serverConfigId && item.localGameId === targetGame.id,
+      )
+      let cloudGameId = existingBinding?.cloudGameId ?? null
+      if (!cloudGameId) {
+        const remoteGames = unwrap(await androidCloud.listGames(serverConfigId))
+        const matched = findGameByName(
+          remoteGames.map((item) => ({ id: item.gameId, name: item.name })),
+          targetGame.name,
+        )
+        cloudGameId = matched
+          ? matched.id
+          : unwrap(await androidCloud.createGame(serverConfigId, targetGame.name)).gameId
+        unwrap(await androidCloud.bindGame(targetGame.id, serverConfigId, cloudGameId))
+        await refreshCloud()
+      }
+      setCloudSyncTarget({
+        localGameId: targetGame.id,
+        gameName: targetGame.name,
+        serverConfigId,
+        serverName: server.name,
+        cloudGameId,
+        initialDirection: 'local-to-cloud',
+      })
+    })
+  }
+  function unbindCloudGame(localGameId: string, serverConfigId: string): void {
+    run(async () => {
+      unwrap(await androidCloud.unbindGame(localGameId, serverConfigId))
+      await refreshCloud()
+    })
+  }
+  function uploadCloudPoster(
+    targetGame: LibraryGame,
+    serverConfigId: string,
+    cloudGameId: string,
+  ): void {
+    run(async () => {
+      unwrap(await androidCloud.uploadPoster(targetGame.id, serverConfigId, cloudGameId))
+      appMessage.show({ type: 'success', content: t('cloud.posterUploaded'), slot: 'cloud-poster' })
+    })
+  }
+  function downloadCloudPoster(
+    targetGame: LibraryGame,
+    serverConfigId: string,
+    cloudGameId: string,
+  ): void {
+    run(async () => {
+      const { posterHash } = unwrap(
+        await androidCloud.downloadPoster(targetGame.id, serverConfigId, cloudGameId),
+      )
+      await saveGame({ ...targetGame, posterHash, posterSource: 'local' })
+      appMessage.show({
+        type: 'success',
+        content: t('cloud.posterDownloaded'),
+        slot: 'cloud-poster',
+      })
+    })
+  }
+  const handleRemoveCloudServer = useCallback(
+    async (server: CloudServerView): Promise<void> => {
+      const bindingsToClean = cloudSnapshot.bindings.filter(
+        (item) => item.serverConfigId === server.id,
+      )
+      unwrap(await androidCloud.removeServer(server.id))
+      syncedCloudServerIdsRef.current.delete(server.id)
+      const nextCloud = unwrap(await androidCloud.read())
+      setCloudSnapshot(nextCloud)
+      const currentSnapshot = snapshotRef.current
+      if (currentSnapshot && bindingsToClean.length > 0) {
+        const nextGames = currentSnapshot.config.games.filter((gameItem) => {
+          if (gameItem.rootId !== null) {
+            return true
+          }
+          const wasLinkedToRemoved = bindingsToClean.some(
+            (binding) => binding.localGameId === gameItem.id,
+          )
+          const hasOtherCloudBinding = nextCloud.bindings.some(
+            (binding) => binding.localGameId === gameItem.id,
+          )
+          return !(wasLinkedToRemoved && !hasOtherCloudBinding && gameItem.links.length === 0)
+        })
+        if (nextGames.length !== currentSnapshot.config.games.length) {
+          await adapter.saveGames(nextGames)
+          await refresh()
+        }
+      }
+    },
+    [adapter, cloudSnapshot.bindings, refresh],
+  )
   function removeGame(): void {
     setIsGameMenuOpen(false)
     setConfirmation({
@@ -1032,7 +1338,10 @@ export function MobileApp({
       work: async () => {
         // 先删备份：删除失败时游戏还在，可以重试，不会留下没有入口的备份。
         await sync.deleteGameBackups(gameId)
-        await adapter.saveGames(config.games.filter((item) => item.id !== gameId))
+        const nextGames = config.games.filter((item) => item.id !== gameId)
+        await adapter.saveGames(nextGames)
+        await androidCloud.pruneGames(nextGames.map((item) => item.id)).catch(() => undefined)
+        await refreshCloud()
         setConfirmation(null)
         navigation.openMain('games')
       },
@@ -1071,6 +1380,18 @@ export function MobileApp({
     }
     if (isTransferMenuOpen) {
       setIsTransferMenuOpen(false)
+      return true
+    }
+    if (cloudSyncTarget) {
+      setCloudSyncTarget(null)
+      return true
+    }
+    if (cloudBackupsTarget) {
+      setCloudBackupsTarget(null)
+      return true
+    }
+    if (isCloudServerOpen) {
+      setIsCloudServerOpen(false)
       return true
     }
     if (closePageOverlay) {
@@ -1134,12 +1455,37 @@ export function MobileApp({
         onOpenTasks={() => openTasks(stripProjectId, shouldShowCopy ? 'copy' : 'restore')}
       />
     )
+  } else if (page === 'cloud') {
+    body = (
+      <CloudPage
+        games={config.games}
+        cloudSnapshot={cloudSnapshot}
+        isDisabled={isDisabled}
+        appMessage={appMessage}
+        showError={showError}
+        onConfirm={confirmAction}
+        onRefreshCloud={refreshCloud}
+        onRemoteGamesLoaded={syncCloudGamesToLibrary}
+        onRemoveServer={handleRemoveCloudServer}
+        onOpenServerDialog={(server) => {
+          setEditingCloudServer(server)
+          setIsCloudServerOpen(true)
+        }}
+        onOpenCloudSync={(target) => setCloudSyncTarget(target)}
+        onOpenCloudBackups={(target) => setCloudBackupsTarget(target)}
+        onImportCloudGame={openImportCloudGame}
+        onOverlayChange={changePageOverlay}
+      />
+    )
   } else if (page === 'edit' && game) {
+    const gameCloudBindings = cloudSnapshot.bindings.filter((item) => item.localGameId === game.id)
     body = (
       <GameSettingsPage
         key={game.id}
         game={game}
         peers={peers}
+        cloudServers={cloudSnapshot.servers}
+        cloudBindings={gameCloudBindings}
         localRoot={localRoot}
         posterUrl={posterUrls.get(game.id) ?? null}
         coverIndex={gameIndex}
@@ -1159,6 +1505,45 @@ export function MobileApp({
           navigation.open('sync')
         }}
         onManageDevices={() => navigation.open('devices')}
+        onOpenCloudSync={(serverConfigId, cloudGameId, direction) => {
+          const serverName =
+            cloudSnapshot.servers.find((item) => item.id === serverConfigId)?.name ??
+            t('common.unknown')
+          setCloudSyncTarget({
+            localGameId: game.id,
+            gameName: game.name,
+            serverConfigId,
+            serverName,
+            cloudGameId,
+            initialDirection: direction,
+          })
+        }}
+        onOpenCloudBackups={(serverConfigId, cloudGameId) => {
+          const serverName =
+            cloudSnapshot.servers.find((item) => item.id === serverConfigId)?.name ??
+            t('common.unknown')
+          const binding = cloudSnapshot.bindings.find(
+            (item) => item.serverConfigId === serverConfigId && item.localGameId === game.id,
+          )
+          setCloudBackupsTarget({
+            serverConfigId,
+            serverName,
+            cloudGameId,
+            gameName: game.name,
+            currentRevision: binding?.lastSyncedRevision ?? 0,
+            localGameId: game.id,
+            hasLocalRoot: localRoot !== null,
+          })
+        }}
+        onQuickUploadCloud={(serverConfigId) => quickUploadGameToCloud(game, serverConfigId)}
+        onUnbindCloud={(serverConfigId) => unbindCloudGame(game.id, serverConfigId)}
+        onUploadCloudPoster={(serverConfigId, cloudGameId) =>
+          uploadCloudPoster(game, serverConfigId, cloudGameId)
+        }
+        onDownloadCloudPoster={(serverConfigId, cloudGameId) =>
+          downloadCloudPoster(game, serverConfigId, cloudGameId)
+        }
+        onManageCloud={() => navigation.openMain('cloud')}
         onOverlayChange={changePageOverlay}
       />
     )
@@ -1325,6 +1710,101 @@ export function MobileApp({
           onTasks={() => openTasks(game?.id ?? null)}
           onRemove={removeGame}
         />
+        {(() => {
+          if (!game) {
+            return null
+          }
+          const gameBindings = cloudSnapshot.bindings.filter((item) => item.localGameId === game.id)
+          const readyServers = cloudSnapshot.servers.filter((server) => server.hasToken)
+          if (gameBindings.length > 0) {
+            return (
+              <div className="cloud-stack" style={{ marginTop: 12 }}>
+                {gameBindings.map((binding) => {
+                  const server = cloudSnapshot.servers.find(
+                    (item) => item.id === binding.serverConfigId,
+                  )
+                  const serverName = server?.name ?? t('common.unknown')
+                  const isSyncDisabled = isActive || !localRoot || !server?.hasToken
+                  return (
+                    <div key={binding.serverConfigId} className="cloud-game-row">
+                      <span className="cloud-card-title">
+                        <CloudServerOutlined />
+                        <strong>{serverName}</strong>
+                      </span>
+                      <div className="cloud-inline-actions">
+                        <Button
+                          size="small"
+                          color="primary"
+                          disabled={isSyncDisabled}
+                          onClick={() => {
+                            setIsGameMenuOpen(false)
+                            setCloudSyncTarget({
+                              localGameId: game.id,
+                              gameName: game.name,
+                              serverConfigId: binding.serverConfigId,
+                              serverName,
+                              cloudGameId: binding.cloudGameId,
+                              initialDirection: 'local-to-cloud',
+                            })
+                          }}
+                        >
+                          <CloudUploadOutlined /> {t('cloud.syncToCloud')}
+                        </Button>
+                        <Button
+                          size="small"
+                          disabled={isSyncDisabled}
+                          onClick={() => {
+                            setIsGameMenuOpen(false)
+                            setCloudSyncTarget({
+                              localGameId: game.id,
+                              gameName: game.name,
+                              serverConfigId: binding.serverConfigId,
+                              serverName,
+                              cloudGameId: binding.cloudGameId,
+                              initialDirection: 'cloud-to-local',
+                            })
+                          }}
+                        >
+                          <CloudDownloadOutlined /> {t('cloud.syncFromCloud')}
+                        </Button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )
+          }
+          if (readyServers.length > 0) {
+            return (
+              <div className="cloud-game-row" style={{ marginTop: 12 }}>
+                <span className="cloud-card-title">
+                  <CloudServerOutlined />
+                  <strong>
+                    {readyServers.length === 1 && readyServers[0]
+                      ? readyServers[0].name
+                      : t('cloud.servers')}
+                  </strong>
+                </span>
+                <Button
+                  size="small"
+                  color="primary"
+                  disabled={isActive || !localRoot}
+                  onClick={() => {
+                    setIsGameMenuOpen(false)
+                    if (readyServers.length === 1 && readyServers[0]) {
+                      quickUploadGameToCloud(game, readyServers[0].id)
+                    } else {
+                      go('edit')
+                    }
+                  }}
+                >
+                  <CloudUploadOutlined /> {t('cloud.quickUploadLocal')}
+                </Button>
+              </div>
+            )
+          }
+          return null
+        })()}
       </GameMenu>
       <ActionSheet
         visible={isTransferMenuOpen}
@@ -1394,6 +1874,46 @@ export function MobileApp({
           }
         }}
         onClose={dismissInterruptedWrite}
+      />
+      <CloudServerSheet
+        isOpen={isCloudServerOpen}
+        server={editingCloudServer}
+        appMessage={appMessage}
+        showError={showError}
+        onClose={() => setIsCloudServerOpen(false)}
+        onSaved={async (saved) => {
+          setIsCloudServerOpen(false)
+          await refreshCloud()
+          if (saved.hasToken) {
+            syncedCloudServerIdsRef.current.add(saved.id)
+            try {
+              const remoteGames = unwrap(await androidCloud.listGames(saved.id))
+              await syncCloudGamesToLibrary(saved.id, remoteGames)
+            } catch {
+              /* 新保存服务器网络暂不可用时保留服务器配置，云同步页可手动刷新。 */
+            }
+          }
+        }}
+      />
+      <CloudSyncSheet
+        target={cloudSyncTarget}
+        appMessage={appMessage}
+        onClose={() => setCloudSyncTarget(null)}
+        onSynced={async () => {
+          await refreshCloud()
+          refreshRootLatestModified()
+        }}
+      />
+      <CloudBackupsSheet
+        target={cloudBackupsTarget}
+        appMessage={appMessage}
+        showError={showError}
+        onConfirm={confirmAction}
+        onClose={() => setCloudBackupsTarget(null)}
+        onChanged={async () => {
+          await refreshCloud()
+          refreshRootLatestModified()
+        }}
       />
     </>
   )

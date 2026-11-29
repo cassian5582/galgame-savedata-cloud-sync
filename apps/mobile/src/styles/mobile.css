@@ -498,10 +498,10 @@ small {
   z-index: 600;
   transform: translateX(-50%);
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   width: max-content;
-  max-width: calc(100% - 32px);
-  gap: 4px;
+  max-width: calc(100% - 24px);
+  gap: 2px;
   padding: 6px;
   background: var(--ss-group);
   border: 1px solid var(--ss-line);
@@ -517,9 +517,9 @@ small {
   justify-content: center;
   align-items: center;
   gap: 2px;
-  min-width: 74px;
+  min-width: 64px;
   min-height: 50px;
-  padding-inline: 12px;
+  padding-inline: 8px;
   border-radius: var(--ss-r-pill);
   font-size: 12px;
 }
@@ -1165,4 +1165,164 @@ ul.confirmation-text {
   color: var(--ss-muted);
   font-size: 12px;
   text-align: center;
+}
+
+.game-card {
+  position: relative;
+}
+.game-card-unassigned {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  max-width: calc(100% - 12px);
+  padding: 2px 6px;
+  border: 1px solid var(--ss-line);
+  border-radius: var(--ss-r-sm);
+  background: var(--ss-group);
+  color: var(--ss-muted);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.cloud-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cloud-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cloud-section-heading h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.cloud-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.cloud-card-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--ss-line);
+  border-radius: var(--ss-r-md);
+  background: var(--ss-group);
+  text-align: left;
+}
+.cloud-card-item.is-selected {
+  border-color: var(--ss-accent);
+}
+.cloud-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cloud-card-title {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cloud-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--ss-r-pill);
+  border: 1px solid var(--ss-line);
+  background: var(--ss-raised);
+  color: var(--ss-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.cloud-tag.is-ok {
+  border-color: var(--ss-ok);
+  color: var(--ss-ok);
+}
+.cloud-tag.is-accent {
+  border-color: var(--ss-accent);
+  color: var(--ss-accent);
+}
+.cloud-server-url {
+  margin: 0;
+  color: var(--ss-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.cloud-game-list,
+.cloud-job-list,
+.cloud-backup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cloud-game-row,
+.cloud-job-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--ss-line);
+  border-radius: var(--ss-r-md);
+  background: var(--ss-group);
+}
+.cloud-game-meta small,
+.cloud-job-card small {
+  color: var(--ss-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.cloud-backup-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  min-height: var(--mobile-row-height);
+  padding: 10px 12px;
+  border: 1px solid var(--ss-line);
+  border-radius: var(--ss-r-md);
+  background: var(--ss-raised);
+  text-align: left;
+}
+.cloud-backup-row.is-selected {
+  border-color: var(--ss-accent);
+}
+.cloud-backup-row small {
+  color: var(--ss-muted);
+  font-size: 12px;
+}
+.cloud-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--mobile-row-height);
+  padding: 4px 0;
+  font-size: 14px;
+}
+.cloud-direction-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.cloud-sheet-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
 }

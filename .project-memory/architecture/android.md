@@ -1,7 +1,7 @@
 ---
 doc_type: architecture
 status: active
-updated: 2026-11-26
+updated: 2026-11-29
 tags: [Android, 移动端, SAF, 原生插件]
 ---
 
@@ -23,7 +23,8 @@ tags: [Android, 移动端, SAF, 原生插件]
 - [12. 局域网设备搜索](#12-局域网设备搜索)
 - [13. 扫码连接](#13-扫码连接)
 - [14. 本机服务（监听方）](#14-本机服务监听方)
-- [15. 测试范围](#15-测试范围)
+- [15. 云同步](#15-云同步)
+- [16. 测试范围](#16-测试范围)
 
 ## 1. 界面入口
 
@@ -31,7 +32,7 @@ Android 可作拨号方和监听方。作拨号方时原生层连接监听方、
 
 移动界面在 `apps/mobile/src/app`、`features`、`components` 和 `styles`，使用 antd-mobile；平台接入位于 `src/platform/library-adapter.ts`。界面只从 `@savedata-sync/shared` 引入协议、配置、任务类型和纯数据规则。Android 返回键和系统主题位于 `src/app`；SAF、HTTP 传输桥和配置持久化位于 `src/platform`。
 
-- 设备、游戏、设置三个主页面保留底部导航；打开传输存档、同步计划、备份等子页面时，内容覆盖底部导航区，使用顶部返回键返回。
+- 设备、游戏、云同步、设置四个主页面保留底部导航；打开传输存档、同步计划、备份等子页面或云同步操作弹层时，内容覆盖底部导航区，使用顶部返回键或系统返回键返回。
 - 页面切换采用 300ms 淡入和轻微水平位移，主导航按左右顺序切换，详情返回时反向；系统开启减少动态效果时直接切换。普通状态刷新保持当前页面，连续切换会取消上一段动画。
 - 点按或长按游戏卡片打开游戏操作菜单（底部卡片），点按或长按已保存的设备打开设备管理；滑动列表会取消长按，从行内按钮开始的长按不打开菜单。长按逻辑在 `src/components/use-long-press.ts`。
 - 尺寸：普通按钮 45 CSS px 起、整行主操作 50px；图标点击区 36px 起、选项行 44px，游戏菜单的主操作和次级操作是同一种按钮，56px 起，文字 15px；长文字自动换行并增长高度。标题 18px、常用文字 14px、辅助文字 12px。
@@ -93,7 +94,7 @@ TS 桥校验请求与响应，拒绝路径/URI、附加字段及跨根/跨层响
 
 - `DirectoriesPlugin` 注册系统目录选择器，后台线程串行访问提供者；不在暂停时取消查询，销毁时释放桥执行器。不使用 root。
 - `DirectoryStore` 在 SharedPreferences `saf-directories-v1` 的 `registry` 里持久化 schema 2 的根 rootId/URI/显示名；配置损坏或版本未知时失败，不重建覆盖。设备 ID 由 `DeviceIdentity` 单独存在 SharedPreferences `device-identity` 的 `deviceId`，没有时生成。文件清单、文件哈希和 entryId 不持久化。
-- `MainActivity` 创建插件前调用 `AppDataRecovery.checkOnce`，每个进程检查一次设备 ID、目录登记、游戏库（`app-storage`）、私有目录里的 `backup-settings.json`、端口（`local-service` 的 `port`）和界面偏好（`app-preferences` 的 `theme`、`locale`、`addNomedia`、`launchAnimation`）。先看目录登记、游戏库和 `backup-settings.json` 有没有 `schemaVersion` 大于当前版本的（规则见 [ADR-0006](../decisions/ADR-0006-stable-release-compatibility.md) 第 9 条）：有就什么都不改，记下这些项，`MainActivity` 只注册 `LaunchAnimation`、`AppPreferences` 和 `AppStorage` 三个插件，网页经 `AppStorage.newerData`（`readNewerData`）读到后只显示“需要更新应用”的提示页，不读游戏配置、不挂载应用。没有时才逐项检查：目录登记、游戏库和 `backup-settings.json` 先按各自的迁移链（`DirectoryStore.REGISTRY_MIGRATIONS`、`ListenerLibrary.LIBRARY_MIGRATIONS`、`BackupModel.SETTINGS_MIGRATIONS`，执行函数是 `DataMigration.migrate`）把基线以上的旧版本迁移到当前版本并写回，SharedPreferences 用 `commit`，文件写临时文件后原子改名；读不懂的 SharedPreferences 值和 `backup-settings.json`（包括低于 1.0 基线和迁移失败的）直接删除，不留副本，各模块随后按没有保存过处理；端口、主题、语言、`addNomedia` 和 `launchAnimation` 只删除类型不对的值，超出范围的端口由 `ListenerRuntime` 重新生成，不认识的主题和语言读成跟随系统、原值保留。目录登记是 schema 2 但有根目录读不出时，只用格式正确且不重复的根目录重写，算作重置；格式版本不是 2 时整个删除。设备 ID 只按 `device-identity` 里的值判断，那里没有值时生成新的，不算重置，也不提示；备份按设备 ID 归属，只列出当前设备 ID 的备份。界面经 `AppStorage` 插件的 `dataResets`、`dismissDataResets`（`src/platform/app-storage.ts` 的 `readDataResets`、`dismissDataResets`）弹一次提示，只列出被重置的项，不提供打开目录的入口：私有目录用文件管理器打不开。
+- `MainActivity` 创建插件前调用 `AppDataRecovery.checkOnce`，每个进程检查一次设备 ID、目录登记、游戏库（`app-storage`）、私有目录里的 `backup-settings.json`、`cloud-servers.json`、`cloud-secrets.json`、端口（`local-service` 的 `port`）和界面偏好（`app-preferences` 的 `theme`、`locale`、`addNomedia`、`launchAnimation`）。先看目录登记、游戏库、`backup-settings.json`、`cloud-servers.json` 与 `cloud-secrets.json` 有没有 `schemaVersion` 大于当前版本的（规则见 [ADR-0006](../decisions/ADR-0006-stable-release-compatibility.md) 第 9 条）：有就什么都不改，记下这些项，`MainActivity` 只注册 `LaunchAnimation`、`AppPreferences` 和 `AppStorage` 三个插件，网页经 `AppStorage.newerData`（`readNewerData`）读到后只显示“需要更新应用”的提示页，不读游戏配置、不挂载应用。没有时才逐项检查：目录登记、游戏库、`backup-settings.json`、`cloud-servers.json` 与 `cloud-secrets.json` 先按各自的迁移链（`DirectoryStore.REGISTRY_MIGRATIONS`、`ListenerLibrary.LIBRARY_MIGRATIONS`、`BackupModel.SETTINGS_MIGRATIONS`、`CloudStore.SERVERS_MIGRATIONS`、`CloudStore.SECRETS_MIGRATIONS`，执行函数是 `DataMigration.migrate`）把基线以上的旧版本迁移到当前版本并写回，SharedPreferences 用 `commit`，文件写临时文件后原子改名；读不懂的 SharedPreferences 值与 JSON 文件（包括低于 1.0 基线和迁移失败的）直接删除，不留副本，各模块随后按没有保存过处理；端口、主题、语言、`addNomedia` 和 `launchAnimation` 只删除类型不对的值，超出范围的端口由 `ListenerRuntime` 重新生成，不认识的主题和语言读成跟随系统、原值保留。目录登记是 schema 2 但有根目录读不出时，只用格式正确且不重复的根目录重写，算作重置；格式版本不是 2 时整个删除。设备 ID 只按 `device-identity` 里的值判断，那里没有值时生成新的，不算重置，也不提示；备份按设备 ID 归属，只列出当前设备 ID 的备份。界面经 `AppStorage` 插件的 `dataResets`、`dismissDataResets`（`src/platform/app-storage.ts` 的 `readDataResets`、`dismissDataResets`）弹一次提示，只列出被重置的项，不提供打开目录的入口：私有目录用文件管理器打不开。
 - 当前层查询不扫描后代；目录 sizeBytes=null，未知文件大小=null，空文件=0。SAF 日期 0 表示未知，映射 null；超出 JS 安全范围的数字拒绝。
 - `openFile(rootId, entryId, signal)` 仅供同包原生代码使用：重查授权、文件类型和已观察到的名称/大小/日期，以 `r` 打开 `InputStream`，调用者必须关闭流。异常为 `DirectoryFailure`，原始 cause 仅留原生层，JS 只见脱敏码/消息。
 
@@ -140,7 +141,7 @@ SAF 没有通用排他创建或比较后删除原语；这些复核能发现可�
 
 `TransferHttp.Client` 使用无代理的 HttpURLConnection，明确 identity，关闭自动解压、重定向和缓存。连接和默认网络无进展等待 5 秒。连接失败以短时消息显示原始 HTTP 状态、协议错误码或系统 errno/异常类型。首次 catalog 请求携带 `x-sync-connect: 1`，表示主动建立新连接。取消线程断开连接，原 I/O 线程关闭网络缓冲流，避免 Android Okio 与 read 并发 close。
 
-复制任务由 `SyncTransferRuntime` 以应用 Context 持有（第 11 节）。用户发起任务前先确认 `TransferService` 的 dataSync 前台服务和持续通知已启动；Android 13+ 需通知权限。Activity 暂停、销毁或回到桌面后，原任务继续运行；完成/显式取消并清理后服务和通知结束。通知按阶段显示进度：传输用 `transferredBytes`/`totalFileBytes`，备份用 `backupBytesCopied`/`totalBackupBytes`，写入用 `publishedFiles`/`totalFiles`。
+复制任务由 `SyncTransferRuntime` 与 `CloudSyncRuntime` 以应用 Context 持有（第 11、15 节）。用户发起任务前先确认 `TransferService` 的 dataSync 前台服务和持续通知已启动；Android 13+ 需通知权限。Activity 暂停、销毁或回到桌面后，原任务继续运行；完成/显式取消并清理后服务和通知结束。通知按阶段显示进度：传输用 `transferredBytes`/`totalFileBytes`，备份用 `backupBytesCopied`/`totalBackupBytes`，写入用 `publishedFiles`/`totalFiles`。`TransferService` 在 `SyncTransferRuntime` 无运行任务时查询 `CloudSyncRuntime.peek()` 展示云同步进度，并在通知取消或超时回调时一并中止云同步任务。
 
 声明 FOREGROUND_SERVICE、FOREGROUND_SERVICE_DATA_SYNC、POST_NOTIFICATIONS；服务不导出、START_NOT_STICKY，没有开机接收器、定时同步或旧任务恢复。系统结束服务或进程后，任务不会记成成功，也不会自动重放。
 
@@ -261,7 +262,16 @@ Windows → Android（监听方 → 拨号方）：按确认计划里发起端�
 
 声明 `FOREGROUND_SERVICE_CONNECTED_DEVICE`，以及该前台服务类型要求的前置权限之一 `CHANGE_WIFI_MULTICAST_STATE`。
 
-## 15. 测试范围
+## 15. 云同步
+
+`src/platform/cloud.ts` 导出 `androidCloud`（由 `cloud-bridge.ts` 构造并严格校验返回结构），原生实现由 `CloudSyncPlugin`、`CloudSyncRuntime`、`CloudHttpClient` 和 `CloudStore` 组成，接入[云同步服务端](cloud-sync.md) REST v1 接口：
+
+- **凭据隔离与配置检查**：`CloudStore` 在应用内部存储根目录写入 `cloud-servers.json`（服务器与本地绑定关系）与 `cloud-secrets.json`（访问令牌），均采用原子写文件，受 `AppDataRecovery` 版本迁移与损坏校验保护；`CloudSyncPlugin` 对 JS 层只暴露 `hasToken` 与 `isInsecureHttp`，访问令牌原文仅在原生层用于组装 `Authorization: Bearer` 请求头。
+- **平台标识与传输校验**：`CloudHttpClient` 使用 `HttpURLConnection` 请求 REST v1 接口，固定携带 `X-Cloud-Platform: windows`，检查响应头 `x-cloud-protocol-version`（须为 `1`）；上传事务前先计算本地差异文件的 `SHA-256` 并流式上传，下载与云备份恢复先写入应用内部暂存目录并逐个核对响应头 `x-cloud-sha256` 与字节数。
+- **受保护写回与并发互斥**：`CloudSyncRuntime` 为进程内单例，预准备会话与任务状态最多保留 32 份、10 分钟过期；云端上传或下载执行前核对本机游戏与目录授权（通过 `AppStoragePlugin.gameInfo` 与 `DirectoryStore`），从云端写回本机或执行云备份恢复时借用 `TargetOperation` 进程级写互斥名额，并由 `SyncWriter`、`DirectorySyncBackend` 完成写前保护备份与写回校验。
+- **未绑定本机目录的云端游戏**：从云端导入且尚未指定手机存档目录的游戏允许以 `rootId === null` 保存在游戏库中，卡片右上角标记待配置目录状态，配置本机目录后可发起本地/云端同步。
+
+## 16. 测试范围
 
 移动端网页层没有长期测试。`ListenerServerTest` 在 JVM 回环地址上运行真实的本机服务，覆盖 HTTP 解析边界、目录表交换、控制通道和一台设备一条连接的规则，以及 Android 拨号方 `TransferEngine` 连接、交换、浏览后被 4001 断开。监听方 `/v1/sync/*` 和控制通道发起的传输没有长期测试，验收结论见[验收标准](../testing/acceptance.md)第 3 节。`pnpm android:unit` 同步 Web 工程，生成 Windows 原生归档供 Java 消费，执行 Java 单元测试，最后验证 Windows/JVM 归档互通；`pnpm android:test` 在此之外另跑 Android lint、调试与仪器测试 APK 构建。两者都不连接设备。
 

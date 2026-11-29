@@ -1,5 +1,5 @@
 import type { LibraryGame } from '@savedata-sync/shared'
-import { GameCard as SharedGameCard } from '@savedata-sync/shared/ui'
+import { GameCard as SharedGameCard, useT } from '@savedata-sync/shared/ui'
 import { useLongPress } from '../../components/use-long-press'
 
 /** 点击和长按打开同一个游戏菜单。 */
@@ -15,6 +15,7 @@ export function GameCard({
   readonly posterUrl: string | null
   readonly onOpenGame: (game: LibraryGame) => void
 }): React.JSX.Element {
+  const t = useT()
   const longPress = useLongPress(() => () => onOpenGame(game))
   return (
     <div className="game-card" {...longPress}>
@@ -25,6 +26,9 @@ export function GameCard({
         posterUrl={posterUrl}
         onOpen={() => onOpenGame(game)}
       />
+      {game.rootId === null ? (
+        <span className="game-card-unassigned">{t('game.noFolder')}</span>
+      ) : null}
     </div>
   )
 }

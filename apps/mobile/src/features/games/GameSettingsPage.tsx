@@ -1,16 +1,24 @@
 import { useEffect, useState } from 'react'
 import { Button, Input } from 'antd-mobile'
 import {
+  CloudDownloadOutlined,
+  CloudServerOutlined,
+  CloudUploadOutlined,
   DeleteOutlined,
   DisconnectOutlined,
   EditOutlined,
+  HistoryOutlined,
   LinkOutlined,
   PictureOutlined,
   PlusOutlined,
   SearchOutlined,
   SwapOutlined,
 } from '@ant-design/icons'
+import { formatShortDateTime } from '@savedata-sync/shared'
 import type {
+  CloudGameBinding,
+  CloudServerView,
+  CloudSyncDirection,
   DirectoryReference,
   LibraryGame,
   LibraryPeer,
@@ -27,6 +35,9 @@ import {
   PosterRow,
   useT,
 } from '@savedata-sync/shared/ui'
+import { ChoiceField } from '../../components/ChoiceField'
+import { EmptyState } from '../../components/EmptyState'
+import { Panel } from '../../components/Panel'
 import { Sheet } from '../../components/Sheet'
 import { SheetMenu } from '../../components/SheetMenu'
 import type { SheetMenuItem } from '../../components/SheetMenu'
@@ -43,6 +54,8 @@ interface LinkDraft {
 export function GameSettingsPage({
   game,
   peers,
+  cloudServers,
+  cloudBindings,
   localRoot,
   posterUrl,
   coverIndex,
@@ -58,10 +71,19 @@ export function GameSettingsPage({
   onUnlink,
   onTransfer,
   onManageDevices,
+  onOpenCloudSync,
+  onOpenCloudBackups,
+  onQuickUploadCloud,
+  onUnbindCloud,
+  onUploadCloudPoster,
+  onDownloadCloudPoster,
+  onManageCloud,
   onOverlayChange,
 }: {
   readonly game: LibraryGame
   readonly peers: readonly LibraryPeer[]
+  readonly cloudServers: readonly CloudServerView[]
+  readonly cloudBindings: readonly CloudGameBinding[]
   readonly localRoot: DirectoryReference | null
   /** 封面图地址；没有封面或还没读出时为 null。 */
   readonly posterUrl: string | null
@@ -82,6 +104,17 @@ export function GameSettingsPage({
   readonly onUnlink: (deviceId: string) => void
   readonly onTransfer: (deviceId: string) => void
   readonly onManageDevices: () => void
+  readonly onOpenCloudSync: (
+    serverConfigId: string,
+    cloudGameId: string,
+    direction: CloudSyncDirection,
+  ) => void
+  readonly onOpenCloudBackups: (serverConfigId: string, cloudGameId: string) => void
+  readonly onQuickUploadCloud: (serverConfigId: string) => void
+  readonly onUnbindCloud: (serverConfigId: string) => void
+  readonly onUploadCloudPoster: (serverConfigId: string, cloudGameId: string) => void
+  readonly onDownloadCloudPoster: (serverConfigId: string, cloudGameId: string) => void
+  readonly onManageCloud: () => void
   /** 打开弹层时交给应用一个关闭函数，供返回键使用；关闭后传 null。 */
   readonly onOverlayChange: (close: (() => void) | null) => void
 }): React.JSX.Element {
@@ -102,12 +135,22 @@ ${game.name}`
   const [isPosterSearchOpen, setIsPosterSearchOpen] = useState(false)
   const [isPosterMenuOpen, setIsPosterMenuOpen] = useState(false)
   const [posterSavingId, setPosterSavingId] = useState<string | null>(null)
+  const [isQuickServerPickerOpen, setIsQuickServerPickerOpen] = useState(false)
+  const [quickServerId, setQuickServerId] = useState('')
   const isLocked = isDisabled || isActive
+  const unboundServers = cloudServers.filter(
+    (server) =>
+      server.hasToken && !cloudBindings.some((binding) => binding.serverConfigId === server.id),
+  )
   const items = linkedDevices(game, peers, 'pc', t('game.deviceRemoved'))
   const menuItem = items.find((item) => item.deviceId === menuDeviceId)
   const isDeviceSheetOpen = isDeviceMenuOpen && menuItem !== undefined
   const isOverlayOpen =
-    draft !== null || isDeviceSheetOpen || isPosterSearchOpen || isPosterMenuOpen
+    draft !== null ||
+    isDeviceSheetOpen ||
+    isPosterSearchOpen ||
+    isPosterMenuOpen ||
+    isQuickServerPickerOpen
   useEffect(() => {
     if (!isOverlayOpen) {
       return
@@ -116,11 +159,20 @@ ${game.name}`
       setDraft(null)
       setIsDeviceMenuOpen(false)
       setIsPosterMenuOpen(false)
+      setIsQuickServerPickerOpen(false)
       // 保存中关不掉搜索弹层，和点遮罩、关闭按钮一样。
       setIsPosterSearchOpen((isOpen) => isOpen && posterSavingId !== null)
     })
     return () => onOverlayChange(null)
   }, [isOverlayOpen, onOverlayChange, posterSavingId])
+  function openQuickUpload(): void {
+    if (unboundServers.length === 1 && unboundServers[0]) {
+      onQuickUploadCloud(unboundServers[0].id)
+      return
+    }
+    setQuickServerId(unboundServers[0]?.id ?? '')
+    setIsQuickServerPickerOpen(true)
+  }
   const draftPeer = peers.find((peer) => peer.device.id === draft?.deviceId)
   const devicePrimaryAction: SheetMenuItem | null = menuItem
     ? {
@@ -284,6 +336,156 @@ ${game.name}`
           }}
         />
       </section>
+      <section>
+        <h3 className="group-title">
+          {t('cloud.servers')}
+          <span className="cloud-inline-actions">
+            {unboundServers.length > 0 && localRoot !== null ? (
+              <Button
+                fill="none"
+                size="small"
+                color="primary"
+                disabled={isLocked}
+                onClick={openQuickUpload}
+              >
+                <CloudUploadOutlined /> {t('cloud.syncToCloud')}
+              </Button>
+            ) : null}
+            <Button fill="none" size="small" color="primary" onClick={onManageCloud}>
+              {t('cloud.manageCloud')}
+            </Button>
+          </span>
+        </h3>
+        {cloudBindings.length ? (
+          <div className="cloud-stack">
+            {cloudBindings.map((binding) => {
+              const server = cloudServers.find((item) => item.id === binding.serverConfigId)
+              const serverName = server?.name ?? t('common.unknown')
+              return (
+                <div key={binding.serverConfigId} className="cloud-game-row">
+                  <div className="cloud-game-meta">
+                    <div className="cloud-card-title">
+                      <CloudServerOutlined />
+                      <strong>{serverName}</strong>
+                      {binding.lastSyncedRevision !== null ? (
+                        <span className="cloud-tag">
+                          {t('cloud.revision', { revision: binding.lastSyncedRevision })}
+                        </span>
+                      ) : null}
+                    </div>
+                    {binding.lastSyncedRevision !== null && binding.lastSyncedAt !== null ? (
+                      <small>
+                        {t('cloud.lastSynced', {
+                          revision: binding.lastSyncedRevision,
+                          time: formatShortDateTime(binding.lastSyncedAt),
+                        })}
+                      </small>
+                    ) : null}
+                  </div>
+                  <div className="cloud-inline-actions">
+                    <Button
+                      size="small"
+                      color="primary"
+                      disabled={isActive || !localRoot || !server?.hasToken}
+                      onClick={() =>
+                        onOpenCloudSync(
+                          binding.serverConfigId,
+                          binding.cloudGameId,
+                          'local-to-cloud',
+                        )
+                      }
+                    >
+                      <CloudUploadOutlined /> {t('cloud.syncToCloud')}
+                    </Button>
+                    <Button
+                      size="small"
+                      disabled={isActive || !localRoot || !server?.hasToken}
+                      onClick={() =>
+                        onOpenCloudSync(
+                          binding.serverConfigId,
+                          binding.cloudGameId,
+                          'cloud-to-local',
+                        )
+                      }
+                    >
+                      <CloudDownloadOutlined /> {t('cloud.syncFromCloud')}
+                    </Button>
+                    <Button
+                      size="small"
+                      disabled={isDisabled || !server?.hasToken}
+                      onClick={() =>
+                        onOpenCloudBackups(binding.serverConfigId, binding.cloudGameId)
+                      }
+                    >
+                      <HistoryOutlined /> {t('cloud.backupsAction')}
+                    </Button>
+                    <Button
+                      size="small"
+                      disabled={isDisabled || !server?.hasToken || !game.posterHash}
+                      onClick={() =>
+                        onUploadCloudPoster(binding.serverConfigId, binding.cloudGameId)
+                      }
+                    >
+                      {t('cloud.uploadPoster')}
+                    </Button>
+                    <Button
+                      size="small"
+                      disabled={isDisabled || !server?.hasToken}
+                      onClick={() =>
+                        onDownloadCloudPoster(binding.serverConfigId, binding.cloudGameId)
+                      }
+                    >
+                      {t('cloud.downloadPoster')}
+                    </Button>
+                    <Button
+                      size="small"
+                      color="danger"
+                      disabled={isLocked}
+                      onClick={() => onUnbindCloud(binding.serverConfigId)}
+                    >
+                      {t('cloud.unbindGame')}
+                    </Button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          <Panel>
+            <EmptyState description={t('cloud.noBindings')} />
+          </Panel>
+        )}
+      </section>
+      <Sheet
+        isOpen={isQuickServerPickerOpen}
+        title={t('cloud.quickUploadLocal')}
+        onClose={() => setIsQuickServerPickerOpen(false)}
+      >
+        <div className="cloud-stack">
+          <ChoiceField
+            label={t('cloud.selectServer')}
+            value={quickServerId}
+            options={unboundServers.map((item) => ({ value: item.id, label: item.name }))}
+            onChange={setQuickServerId}
+          />
+          <div className="cloud-sheet-footer">
+            <Button onClick={() => setIsQuickServerPickerOpen(false)}>{t('common.cancel')}</Button>
+            <Button
+              color="primary"
+              disabled={!quickServerId}
+              onClick={() => {
+                if (!quickServerId) {
+                  return
+                }
+                setIsQuickServerPickerOpen(false)
+                onQuickUploadCloud(quickServerId)
+              }}
+            >
+              {t('cloud.syncToCloud')}
+            </Button>
+          </div>
+        </div>
+      </Sheet>
       <Sheet
         isOpen={draft !== null}
         title={

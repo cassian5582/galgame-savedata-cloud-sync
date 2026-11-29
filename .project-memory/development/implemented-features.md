@@ -55,15 +55,15 @@ tags: [功能清单, 开发进度, 云同步]
 
 ## 4. Android 端
 
-已经实现的 Android 游戏库更新包括：
+Android 端已实现游戏库更新与自托管云同步功能：
 
-- 添加、导入、重命名和保存游戏时统一检查规范化后的重复名称。
-- 重复名称比较会忽略首尾空白和英文大小写。
-- 游戏页按存档目录内最新文件修改时间排序；有目录且能读到修改时间的游戏优先，没有目录的游戏排在最后，再按名称排序。
-- 排序扫描跳过 `.nomedia`，并受条目数、目录深度和扫描期限限制。
-- 目录失效或扫描失败时仍显示游戏列表，排序回退到名称规则。
+- 添加、导入、重命名和保存游戏时统一检查规范化后的重复名称，比较时忽略首尾空白与英文大小写。
+- 游戏页按存档目录内最新文件修改时间排序；有目录且能读到修改时间的游戏优先，没有目录的游戏排在最后，再按名称排序（跳过 `.nomedia`，并受条目数、目录深度和扫描期限限制；目录失效时回退到名称规则）。
+- 原生层通过 `CloudStore` 在应用内部目录分开保存 `cloud-servers.json` 与 `cloud-secrets.json`，`AppDataRecovery` 启动时一并校验配置；Capacitor 插件与 TS 桥接仅返回 `hasToken` 标志，不暴露令牌原文。
+- `CloudHttpClient` 对接云端 REST v1 接口（固定请求头 `X-Cloud-Platform: windows`），流式上传与下载文件并校验 `x-cloud-sha256`；下载与云备份恢复经暂存后通过 `SyncWriter`、`DirectorySyncBackend` 与 `TargetOperation` 进程级写互斥写回本机目录，运行期间由 `TransferService` 前台通知保活。
+- 移动端网页界面提供云同步主页面、服务器配置与明文 HTTP 风险提示、云同步差异预览/进度/取消抽屉、云端游戏导入与未绑定本地目录标记（`rootId === null`），以及 SaveBridge 转换器配置与云端备份恢复/回滚操作。
 
-Android 云同步和真实设备验收仍在 WP-097 范围内。
+Android 端 Checkstyle、Gradle 单元测试、APK 构建与真实设备验收仍待完成。
 
 ## 5. Switch 端
 
@@ -79,9 +79,9 @@ Switch 支持自托管 Token 配置；真实大气层设备验收仍待完成。
 
 ## 6. 验证结果
 
-截至 2026-11-29，5 份 TypeScript 配置类型检查、ESLint、Prettier、依赖说明与文本检查、`cargo fmt --check`、`cargo clippy`、云服务端与桌面端构建、macOS `arm64` `.app`/`.dmg` 打包及便携模式启动，以及共享包 41 项测试、云服务端转换器与存储集成测试、桌面端 73 项非回环合并测试（含 `game-launcher.test.mjs`）、Switch 宿主机 4 组 C++17 测试、`deploy.sh --dry-run` 均已通过；受本机检查环境回环端口限制，依赖本地监听端口的云服务端和桌面端 HTTP 联调测试未在本地执行，云服务端已在自托管服务器线上环境实测验证。
+截至 2026-11-29，5 份 TypeScript 配置类型检查、ESLint、Prettier、依赖说明与文本检查、`cargo fmt --check`、`cargo clippy`、云服务端 / 桌面端 / 移动端 Vite 构建、macOS `arm64` `.app`/`.dmg` 打包及便携模式启动、Android 纯 JDK 云存储与云端 HTTP 客户端编译自检，以及共享包 41 项测试、云服务端转换器与存储集成测试、桌面端 73 项非回环合并测试（含 `game-launcher.test.mjs`）、Switch 宿主机 4 组 C++17 测试、`deploy.sh --dry-run` 均已通过；受本地检查环境限制，依赖本地监听端口的云服务端和桌面端 HTTP 联调测试未在本地执行，云服务端已在自托管服务器线上环境实测验证。
 
-完整 `pnpm lint` 在 ESLint 完成后因当前环境缺少 JDK 停在 Android Checkstyle，Android 原生单元测试、APK 构建与 macOS `x64` 交叉打包未在本地运行。
+完整 `pnpm lint` 与 Android 构建在当前环境受缺少 Android SDK 限制未执行 Android Checkstyle、`CloudSyncPlugin` / `CloudSyncRuntime` 编译、Gradle 单元测试及 APK 构建，macOS `x64` 交叉打包也未在本地运行。
 
 版本同步结果：
 
@@ -89,12 +89,12 @@ Switch 支持自托管 Token 配置；真实大气层设备验收仍待完成。
 | --- | --- |
 | 应用版本 | 桌面端界面、移动端界面和 Android 构建都读取 `scripts/app-version.mjs`；当前仓库没有 release tag，计算结果为 `0.0.0+unknown` |
 | 局域网协议 | 共享包 `PROTOCOL_VERSION=6`，Android `TransferSchema.PROTOCOL_VERSION=6` |
-| 云同步协议 | 共享包和服务端 `CLOUD_PROTOCOL_VERSION=1`，Switch `kCloudProtocolVersion=1` |
-| 云端资源上限 | 共享包、服务端和 Switch 互通夹具中的文件数、单文件体积、事务总体积和 Token 长度一致 |
+| 云同步协议 | 共享包和服务端 `CLOUD_PROTOCOL_VERSION=1`，Switch `kCloudProtocolVersion=1`，Android `CloudHttpClient.PROTOCOL_VERSION=1` |
+| 云端资源上限 | 共享包、服务端、Android 与 Switch 互通夹具中的文件数、单文件体积、事务总体积和 Token 长度一致 |
 
 ## 7. 仍待完成
 
-- Android Java 云客户端、Token 云同步页面和真实设备验收。
+- Android Checkstyle、Gradle 单元测试、APK 构建与真实设备云同步验收。
 - Windows / Linux / macOS 图形界面实际启动与双端同步交互验收，以及 macOS `x64` CI 构建验证。
 - Switch 大气层真机读取存档和 HTTPS 连接验收。
 

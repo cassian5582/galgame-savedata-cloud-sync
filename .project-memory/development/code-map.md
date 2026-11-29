@@ -93,6 +93,7 @@ tags: [代码地图]
 | `apps/mobile/src/platform/directory-bridge.ts`、`directories.ts`、`test/` | 受限 TS 桥、原生绑定与数据模型检查 | 网页预览不支持；只传公开 DTO/ID，没有内容或写入方法 |
 | `apps/mobile/src/platform/local-service-bridge.ts`、`local-service.ts`、`features/devices/DevicesPage.tsx` | 本机服务桥（开关、端口、状态、连着本机的设备、目录读取和事件）与设备页的本机服务卡片 | 结果按共享格式校验；`library-adapter.ts` 把连着本机的设备并入快照，收到 `libraryChanged` 后重新读入配置 |
 | `apps/mobile/src/platform/http-transfer-bridge.ts`、`http-transfers.ts` | 有限 TS 连接桥：连接、目录表交换、控制通道、远端目录浏览、通知权限和目录选择，以及原生返回值校验和事件订阅 | 浏览器不支持；通知和目标授权是显式动作；订阅 remove 不影响原生连接 |
+| `apps/mobile/src/platform/cloud-bridge.ts`、`cloud.ts`、`features/cloud/` | 移动端自托管云同步 TS 桥（`createAndroidCloudBridge`、`androidCloud`）及云同步主页面、服务器编辑/同步预览/云备份恢复弹层 | 桥接层严格校验返回结构，用 `@savedata-sync/shared` 的 `createSyncPlan` 在前端生成预览计划；不读取或暴露原生访问令牌原文 |
 
 ## 5. Android 原生
 
@@ -101,7 +102,7 @@ Java 源码都在 `apps/mobile/android/app/src/main/java/io/github/galgame/saved
 | 路径 | 作用 | 重要约定 |
 | --- | --- | --- |
 | `apps/mobile/android/` | Capacitor 生成的原生工程与项目 Wrapper | minSdk 30、compile/target 36；Manifest 允许明文 HTTP；包含用户发起传输使用的 dataSync 前台服务和本机服务使用的 connectedDevice 前台服务 |
-| `apps/mobile/android/app/src/main/java/io/github/galgame/savedatasync/` | Java 目录选择（DirectoriesPlugin、DirectoryStore）、权限/配置恢复、当前层元数据和原生流 | URI 留在原生层，原生流由调用者关闭；配置不保存条目或哈希 |
+| `apps/mobile/android/app/src/main/java/io/github/galgame/savedatasync/` | Java 目录选择（DirectoriesPlugin、DirectoryStore）、权限/配置恢复、当前层元数据和原生流；`AppStoragePlugin.gameInfo` 供同包云同步读取单条游戏摘要 | URI 留在原生层，原生流由调用者关闭；配置不保存条目或哈希 |
 | `DocumentAccess.java`、`SafDocumentAccess.java`、`FileDocumentAccess.java`；`AllFilesAccessPlugin.java`、移动 `platform/all-files-access.ts`、设置页 | 统一的目录访问接口及 SAF、按路径两种实现；所有文件访问权限状态与系统授权页入口 | 上层只经 `DirectoryStore.access(tree)` 取实现，见 ADR-0003 |
 | `ArchiveAdapter.java`、`ArchiveModel.java`、`ArchiveFormat.java`、`ArchiveCache.java`、`ArchiveControl.java`、`ArchiveFailure.java`、`DirectoryArchiveSource.java`；`src/test/.../ArchiveAdapterTest.java`、`src/androidTest/.../ArchiveSafTest.java` | Java 边读边打包、边收边解包的严格 USTAR/单 gzip、固定预算/取消/期限与缓存归属/恢复/重试；SAF 读取前后复核；格式回归和设备往返 | 不做 JSON/HTTP/目标写入，文件内容不跨桥；`Staged` 关闭读流后 close；进程独占覆盖待清理资源；夹具与 Windows 共用；缺少实际目录授权时测试失败而不是跳过 |
 | `NewFilePublisher.java`、`PublicationModel.java`、`DirectoryPublicationBackend.java`、`NewFilePublisherTest.java` | 原生显式写授权/只读预检、创建前后核实、非截断写入/回读、单文件结果及清理重试 | 只操作同根已有父目录中确知的新建条目；常规描述符身份保护已有文件；原文和 URI 不跨桥，清理失败保持进程名额；由 `SyncWriter` 创建目标里还没有的文件；接口见 [Android 平台层](../architecture/android.md) |
@@ -114,7 +115,8 @@ Java 源码都在 `apps/mobile/android/app/src/main/java/io/github/galgame/saved
 | `DeviceDiscoveryPlugin.java`、`DiscoveryBrowser.java`；移动 `platform/device-discovery.ts` | 局域网 DNS-SD 搜索：NsdManager 搜索与解析、按订阅者启停的 TS 桥，以及按设备 ID 限时查找的 `findDevice` | 原生只给实例名、端口、IPv4 和 TXT 文本，TXT 在 TS 用 shared 校验；状态在原生单个 worker 线程上 |
 | `ListenerServer/Http/Socket/Control/Library.java`、`ListenerSyncJobs.java`、`ListenerSyncRequests.java`、`ListenerAdvertiser.java`、`ListenerRuntime.java`、`ListenerService.java`、`LocalServicePlugin.java`；`src/test/.../ListenerServerTest.java` | 本机服务（监听方）：HTTP/1.1 和 WebSocket 服务、控制通道监听端、目录表交换、`/v1/sync/*` 任务登记和内容收发、本机发起的传输经控制通道交给拨号方、NsdManager 广播、前台服务和网页接口 | 每条连接一个线程；同一时间一台设备在线，本机拨号时对新连接返回 busy；目录表交换在原生层写配置（经 `AppStoragePlugin` 的锁），Activity 销毁后仍能连接；接口见 [Android 平台层](../architecture/android.md#14-本机服务监听方) |
 | `QrScannerPlugin.java`、`QrCameraSession.java`、`QrFrameDecoder.java`；移动 `platform/qr-scanner.ts`、`features/devices/ScanPage.tsx` | 扫码：相机权限、取景、逐帧识别二维码，扫到后交给 `connectCandidates` | 原生只给二维码原文，内容在 TS 用 shared 的 `parseConnectionQrText` 校验；相机绑定 Activity 生命周期，取景画面在透明的 WebView 下面，页面用 html 上的 `camera-live` 让出背景 |
-| `src/debug/.../DebugDiagnostics.java`、`src/debug/.../FaultInjection.java`、`src/debug/AndroidManifest.xml`、`src/release/.../FaultInjection.java` | 调试包诊断接口：adb 广播输出本机服务、连接和传输任务状态，开关存储不足、写入变慢和断开连接三类故障 | 只编进调试包，接收方要求 `android.permission.DUMP`；两份 `FaultInjection` 签名必须一致，release 版不改变行为；故障注入点和验证状态见 [Android 平台层](../architecture/android.md#15-测试范围) |
+| `src/debug/.../DebugDiagnostics.java`、`src/debug/.../FaultInjection.java`、`src/debug/AndroidManifest.xml`、`src/release/.../FaultInjection.java` | 调试包诊断接口：adb 广播输出本机服务、连接和传输任务状态，开关存储不足、写入变慢和断开连接三类故障 | 只编进调试包，接收方要求 `android.permission.DUMP`；两份 `FaultInjection` 签名必须一致，release 版不改变行为；故障注入点和验证状态见 [Android 平台层](../architecture/android.md#16-测试范围) |
+| `CloudStore.java`、`CloudHttpClient.java`、`CloudSyncRuntime.java`、`CloudSyncPlugin.java`、`src/test/.../CloudSyncTest.java` | Android 自托管云同步配置与令牌隔离存储、REST v1 客户端、进程内云同步运行时、`CloudSync` 插件（接入 `AppDataRecovery`、`TransferService` 与 `MainActivity`）及回环单元测试 | `cloud-servers.json` 与 `cloud-secrets.json` 存在应用内部目录且受 `AppDataRecovery` 校验；`CloudHttpClient` 固定携带 `X-Cloud-Platform: windows` 并校验 `x-cloud-sha256`；写回本地复用 `SyncWriter` 与 `TargetOperation` 互斥 |
 | `apps/mobile/android/app/src/test/`、`src/androidTest/` | Java 纯边界与 3 条设备路径：目录读取、归档互通、实际目录快照 | 独立私有夹具与真实选择器授权；真实源只读 |
 
 ## 6. 云同步服务端

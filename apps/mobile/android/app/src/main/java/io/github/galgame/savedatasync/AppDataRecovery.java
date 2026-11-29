@@ -58,6 +58,8 @@ final class AppDataRecovery {
       check("library", () -> checkLibrary(application));
       check("backup-settings", () -> checkBackupSettings(application));
       check("service-settings", () -> checkServiceSettings(application));
+      check("cloud-servers", () -> checkCloudServers(application));
+      check("cloud-secrets", () -> checkCloudSecrets(application));
       check("preferences", () -> checkPreferences(application));
     }
   }
@@ -129,6 +131,32 @@ final class AppDataRecovery {
     } catch (IOException unreadable) {
       // 读取失败时判断不了版本；checkBackupSettings 读取时遇到同样的错误只写日志，不删除文件。
       Log.w(TAG, "Failed to read backup settings while checking versions", unreadable);
+    }
+    findNewerFile(
+      new File(context.getFilesDir(), CloudStore.SERVERS_FILE).toPath(),
+      CloudStore.SERVERS_VERSION,
+      CloudStore.SERVERS_MAX_BYTES,
+      "cloud-servers"
+    );
+    findNewerFile(
+      new File(context.getFilesDir(), CloudStore.SECRETS_FILE).toPath(),
+      CloudStore.SECRETS_VERSION,
+      CloudStore.SECRETS_MAX_BYTES,
+      "cloud-secrets"
+    );
+  }
+
+  private static void findNewerFile(Path path, int version, int maxBytes, String item) {
+    try {
+      if (
+        Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) &&
+        Files.size(path) <= maxBytes &&
+        isNewer(new String(Files.readAllBytes(path), StandardCharsets.UTF_8), version)
+      ) {
+        newer.add(item);
+      }
+    } catch (IOException unreadable) {
+      Log.w(TAG, "Failed to read " + item + " while checking versions", unreadable);
     }
   }
 
@@ -296,6 +324,53 @@ final class AppDataRecovery {
       Files.deleteIfExists(temporary);
     }
     return next;
+  }
+
+  private static boolean checkCloudServers(Context context) throws Exception {
+    return checkCloudFile(
+      new File(context.getFilesDir(), CloudStore.SERVERS_FILE).toPath(),
+      CloudStore.SERVERS_MAX_BYTES,
+      CloudStore.SERVERS_MIGRATIONS,
+      CloudStore::validateServersConfig
+    );
+  }
+
+  private static boolean checkCloudSecrets(Context context) throws Exception {
+    return checkCloudFile(
+      new File(context.getFilesDir(), CloudStore.SECRETS_FILE).toPath(),
+      CloudStore.SECRETS_MAX_BYTES,
+      CloudStore.SECRETS_MIGRATIONS,
+      CloudStore::validateSecretsConfig
+    );
+  }
+
+  private interface CloudConfigValidator {
+    void validate(Object raw) throws Exception;
+  }
+
+  private static boolean checkCloudFile(
+    Path path,
+    int maxBytes,
+    DataMigration.Chain migrations,
+    CloudConfigValidator validator
+  ) throws Exception {
+    if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+      return false;
+    }
+    boolean isReadable =
+      Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && Files.size(path) <= maxBytes;
+    if (isReadable) {
+      byte[] bytes = Files.readAllBytes(path);
+      bytes = migrateFile(path, bytes, migrations);
+      try {
+        validator.validate(TransferJson.parse(bytes));
+        return false;
+      } catch (Exception unreadable) {
+        isReadable = false;
+      }
+    }
+    Files.delete(path);
+    return true;
   }
 
   // 端口超出范围时由 ListenerRuntime 重新生成，这里只删除类型不对、读取时会抛错的值。

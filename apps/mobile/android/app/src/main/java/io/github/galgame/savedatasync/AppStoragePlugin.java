@@ -8,6 +8,8 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -48,6 +50,36 @@ public class AppStoragePlugin extends Plugin {
 
   private static SharedPreferences store(Context context) {
     return context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+  }
+
+  /** 读取指定游戏的名称、目录引用与封面哈希；找不到或配置不可读时返回 null。 */
+  static Map<String, Object> gameInfo(Context context, String gameId) {
+    if (gameId == null) {
+      return null;
+    }
+    String saved = readLibrary(context);
+    if (saved == null) {
+      return null;
+    }
+    try {
+      JSONArray games = new JSONObject(saved).getJSONArray("games");
+      for (int i = 0; i < games.length(); i++) {
+        JSONObject game = games.getJSONObject(i);
+        if (gameId.equals(game.optString("id", ""))) {
+          Map<String, Object> info = new LinkedHashMap<>();
+          info.put("id", gameId);
+          info.put("name", game.optString("name", ""));
+          Object rootId = game.opt("rootId");
+          info.put("rootId", rootId instanceof String ? rootId : null);
+          Object posterHash = game.opt("posterHash");
+          info.put("posterHash", posterHash instanceof String ? posterHash : null);
+          return info;
+        }
+      }
+    } catch (JSONException unreadable) {
+      /* 配置损坏时由读取方按游戏不存在处理。 */
+    }
+    return null;
   }
 
   /** 读取游戏库配置的 JSON 文本；从没保存过时返回 null。 */

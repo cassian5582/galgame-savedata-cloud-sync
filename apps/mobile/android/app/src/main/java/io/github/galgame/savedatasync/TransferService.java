@@ -111,8 +111,15 @@ public class TransferService extends Service {
       isRunning = true;
       ready(null);
       SyncTransferRuntime sync = SyncTransferRuntime.peek();
-      if (sync != null && CANCEL.equals(action)) {
+      CloudSyncRuntime cloud = CloudSyncRuntime.peek();
+      if (sync != null && CANCEL.equals(action) && sync.busy()) {
         sync.cancel(id, false);
+      } else if (cloud != null && CANCEL.equals(action) && id != null && cloud.isBusy()) {
+        try {
+          cloud.cancelJob(id);
+        } catch (Exception ignored) {
+          /* 已结束的云同步任务无需重复取消。 */
+        }
       } else if (sync != null && RETRY.equals(action)) {
         sync.retry(id);
       }
@@ -129,7 +136,10 @@ public class TransferService extends Service {
     @Override
     public void run() {
       SyncTransferRuntime sync = SyncTransferRuntime.peek();
-      if (sync == null || !sync.busy()) {
+      CloudSyncRuntime cloud = CloudSyncRuntime.peek();
+      boolean isSyncBusy = sync != null && sync.busy();
+      boolean isCloudBusy = cloud != null && cloud.isBusy();
+      if (!isSyncBusy && !isCloudBusy) {
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelfResult(lastStartId);
         return;
@@ -144,7 +154,11 @@ public class TransferService extends Service {
     Context localized = AppPreferencesPlugin.localizedContext(this);
     prepareChannel(localized);
     SyncTransferRuntime sync = SyncTransferRuntime.peek();
+    CloudSyncRuntime cloud = CloudSyncRuntime.peek();
     Map<String, Object> state = sync != null && sync.busy() ? sync.notice() : null;
+    if (state == null && cloud != null && cloud.isBusy()) {
+      state = cloud.notice();
+    }
     String id = state == null ? null : (String) state.get("transferId");
     boolean isUpload = state != null && Boolean.TRUE.equals(state.get("isUpload"));
     boolean isActive = state == null || Boolean.TRUE.equals(state.get("running"));
@@ -287,6 +301,10 @@ public class TransferService extends Service {
     if (sync != null && sync.busy()) {
       sync.cancel(sync.activeId(), true);
     }
+    CloudSyncRuntime cloud = CloudSyncRuntime.peek();
+    if (cloud != null && cloud.isBusy()) {
+      cloud.cancelRunning();
+    }
     stopForeground(STOP_FOREGROUND_REMOVE);
     stopSelf();
   }
@@ -298,6 +316,10 @@ public class TransferService extends Service {
     SyncTransferRuntime sync = SyncTransferRuntime.peek();
     if (sync != null && sync.busy()) {
       sync.cancel(sync.activeId(), false);
+    }
+    CloudSyncRuntime cloud = CloudSyncRuntime.peek();
+    if (cloud != null && cloud.isBusy()) {
+      cloud.cancelRunning();
     }
     ready(new IllegalStateException("The foreground transfer service has ended."));
     super.onDestroy();

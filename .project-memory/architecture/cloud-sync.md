@@ -16,11 +16,11 @@ tags: [云同步, 服务端, REST, 备份]
   - [资源上限与路径安全](#资源上限与路径安全)
 - [3. 服务端存储布局](#3-服务端存储布局)
 - [4. REST 接口约定](#4-rest-接口约定)
-- [5. 桌面端配置、凭据与并发边界](#5-桌面端配置凭据与并发边界)
+- [5. 客户端配置、凭据与并发边界](#5-客户端配置凭据与并发边界)
 
 ## 1. 适用范围与定位
 
-本文规定自托管云同步服务端 `apps/cloud-server` 的存储结构、REST 接口约定、安全边界，以及桌面端接入时的配置与并发约束。整体架构决策见 [ADR-0008](../decisions/ADR-0008-cloud-sync-server.md)。
+本文规定自托管云同步服务端 `apps/cloud-server` 的存储结构、REST 接口约定、安全边界，以及桌面端与 Android 端接入时的配置与并发约束。整体架构决策见 [ADR-0008](../decisions/ADR-0008-cloud-sync-server.md)。
 
 云同步与现有局域网直连并存：
 
@@ -28,7 +28,7 @@ tags: [云同步, 服务端, REST, 备份]
 - 文件比较继续复用 `@savedata-sync/shared` 的 `createSyncPlan`，跳过任意层级的 `.nomedia` 文件，按文件大小和 2 秒内的修改时间容差判定相同或变更。
 - 仅传输差异文件（新增或覆盖），写入端保留来源的原始 `modifiedAt`。
 - 客户端通过请求头 `X-Cloud-Platform`（`windows` 或 `switch`，缺省按 `windows`）声明平台；游戏启用了 SaveBridge 存档转换工具时，服务端按平台路由读取并自动维持 Windows 与 Switch 双平台存档共存。
-- 一期支持 `apps/cloud-server` 与桌面端（Windows、Linux）；Android 端将在二期接入同一 REST 接口。
+- 桌面端（Windows、Linux、macOS）、Android 端与 Switch 端均接入同一 REST v1 接口；其中桌面端与 Android 端上报平台 `windows`，Switch 端上报 `switch`。
 
 ## 2. 认证、传输安全与限额
 
@@ -125,8 +125,8 @@ tags: [云同步, 服务端, REST, 备份]
 - `unauthorized`（HTTP `401`）：Bearer Token 缺失或校验失败。
 - `revision-conflict`（HTTP `409`）：云端游戏当前 `revision` 与客户端预期 `expectedRevision` 不一致。
 
-## 5. 桌面端配置、凭据与并发边界
+## 5. 客户端配置、凭据与并发边界
 
-- 桌面端在数据目录（便携模式为 `portable_data/data/`）下保存 `cloud-servers.json` 与 `cloud-secrets.json`；前者保存服务器和游戏关联，后者按服务器保存 Bearer Token，不向渲染进程返回令牌原文。
-- 本机扫描、云端上传、云端下载和备份恢复复用现有扫描、计划、写入和备份管线；下载文件先进入私有缓存并校验 `x-cloud-sha256`，再写入目标目录。
-- 云下载写入本机阶段与局域网同步、本机恢复、手动备份共用 `TargetOperation` 进程级写入互斥名额；同一游戏同一时刻仅允许执行一个云同步任务。
+- 桌面端在数据目录（便携模式为 `portable_data/data/`）下保存 `cloud-servers.json` 与 `cloud-secrets.json`；前者保存服务器和游戏关联，后者以 `0600` 权限按服务器保存 Bearer Token，不向渲染进程返回令牌原文。
+- Android 端由 `CloudStore` 在应用内部存储根目录单独保存 `cloud-servers.json` 与 `cloud-secrets.json`，并纳入 `AppDataRecovery` 启动迁移与校验；`CloudSyncPlugin` 不向网页层返回令牌原文，文件下载与恢复先落内部暂存并校验 `x-cloud-sha256`，再经 `SyncWriter` 与 `TransferService` 完成受保护写入和持续通知保活。
+- 本机扫描、云端上传、云端下载和备份恢复复用现有扫描、计划、写入和备份管线；桌面端与 Android 端的云下载及云备份恢复写回本机阶段均与局域网同步、本机恢复、手动备份共用 `TargetOperation` 进程级写入互斥名额，同一游戏同一时刻只允许执行一个云同步任务。

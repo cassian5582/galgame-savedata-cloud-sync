@@ -20,7 +20,7 @@ tags: [工作包]
 
 | ID | 工作包 | 内容与完成标准 | 依赖 | 状态 |
 | --- | --- | --- | --- | --- |
-| WP-097 | Android 端云同步与游戏库更新 | 游戏名称判重与目录修改时间排序已实现；Java 云客户端、Token 云同步页面和真机验证仍待完成 | `ADR-0008` | active |
+| WP-097 | Android 端云同步与游戏库更新 | 游戏名称判重与目录修改时间排序、`CloudSync` 原生插件（`CloudStore` 令牌隔离、`CloudHttpClient` REST v1 与 SHA-256 校验、`CloudSyncRuntime` 事务上传及受保护写回、`AppDataRecovery` 与 `TransferService` 接入）、移动端 TS 桥接、云同步页面、同步/备份弹层及单元测试 `CloudSyncTest` 已实现；受本地缺少 Android SDK 与真机限制，待 CI 完成 Checkstyle、Gradle 单元测试、Lint 与 APK 构建并在真机实测验收 | `ADR-0008` | in-review |
 | WP-100 | 云端存档跨平台转换与 SaveBridge 集成 | 共享契约、云服务端工具发现/更新/双向共存转换、桌面端工具配置与更新界面、Switch 端平台标识与只读状态展示已实现并推送至 `main`；自托管服务器已重建部署并实测通过 HTTPS 健康检查、`/api/v1/converters`、`/api/v1/converters/update` 及原有游戏保留，待维护者端到端双端实机验收 | `ADR-0008`, `ADR-0009` | in-review |
 
 ## 2. 项目补充规则

@@ -11,6 +11,7 @@ import type { NavigationDirection } from '@savedata-sync/shared/ui'
 import {
   AppstoreOutlined,
   ArrowLeftOutlined,
+  CloudServerOutlined,
   DesktopOutlined,
   SettingOutlined,
 } from '@ant-design/icons'
@@ -21,6 +22,7 @@ import { PageSlide } from './PageSlide'
 const NAV = [
   { key: 'devices', label: 'nav.devices', icon: <DesktopOutlined /> },
   { key: 'games', label: 'nav.games', icon: <AppstoreOutlined /> },
+  { key: 'cloud', label: 'nav.cloud', icon: <CloudServerOutlined /> },
   { key: 'settings', label: 'nav.settings', icon: <SettingOutlined /> },
 ] as const
 
@@ -70,7 +72,7 @@ export function LibraryShell({
 }): React.JSX.Element {
   const t = useT()
   const locale = useLocale()
-  const active = page === 'devices' || page === 'settings' ? page : 'games'
+  const active = page === 'devices' || page === 'cloud' || page === 'settings' ? page : 'games'
   const main = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
     main.current?.scrollTo({ top: 0 })
